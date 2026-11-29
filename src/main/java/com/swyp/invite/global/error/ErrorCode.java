@@ -15,6 +15,7 @@ public enum ErrorCode {
     CSRF_TOKEN_INVALID(403, "CSRF 토큰이 없거나 맞지 않습니다"),
     INVITATION_NOT_FOUND(404, "존재하지 않는 초대장입니다"),
     EVENT_NOT_FOUND(404, "존재하지 않는 이벤트입니다"),
+    CHECKLIST_ITEM_NOT_FOUND(404, "존재하지 않는 체크리스트 항목입니다"),
     RSVP_CLOSED(409, "응답 기간이 끝났습니다"),
     EVENT_ENDED(409, "행사일이 지난 이벤트는 수정할 수 없습니다"),
     EVENT_EXPIRED(410, "만료된 초대장입니다"),
