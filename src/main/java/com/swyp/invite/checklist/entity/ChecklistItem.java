@@ -55,4 +55,14 @@ public class ChecklistItem {
         this.memo = memo;
         this.purchaseUrl = purchaseUrl;
     }
+
+    public void updateContent(String content, String memo, String purchaseUrl) {
+        this.content = content;
+        this.memo = memo;
+        this.purchaseUrl = purchaseUrl;
+    }
+
+    public void changeDone(boolean done) {
+        this.done = done;
+    }
 }

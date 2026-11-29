@@ -315,8 +315,9 @@ API를 두지 않는 안: 네이버 쇼핑 검색(PRD 7-2)은 화면이 항목 �
 | CSRF_TOKEN_INVALID | 403 | 값을 바꾸는 요청에 CSRF 토큰이 없거나 맞지 않음 (E2. v0.19) | 토큰을 다시 받아 한 번 더 시도 |
 | INVITATION_NOT_FOUND | 404 | 없거나 지워진 초대장 링크 (PRD 2-1) | 「존재하지 않는 초대장입니다」 전용 안내 화면 |
 | EVENT_NOT_FOUND | 404 | 없는 이벤트 | 미정 |
+| CHECKLIST_ITEM_NOT_FOUND | 404 | 없거나 해당 이벤트에 속하지 않는 체크리스트 항목. 삭제한 항목의 재요청 포함 | 미정 |
 | RSVP_CLOSED | 409 | 응답 기한이 지난 뒤의 응답 (PRD 2-1). 보통은 rsvpOpen으로 화면이 먼저 막음 | 입력칸을 숨기고 [응답 마감] |
-| EVENT_ENDED | 409 | 행사일이 지난 이벤트를 수정 (PRD 6-1) | 미정 |
+| EVENT_ENDED | 409 | 행사일이 지난 이벤트를 수정 (PRD 6-1), 또는 행사 다음 날 KST 00:00부터 체크리스트 항목 추가·수정·완료 체크·삭제 요청 | 미정 |
 | EVENT_EXPIRED | 410 | 모임 시작 이틀 뒤 만료된 초대장에 접근 (SRC-11) | 안내 문구 필요(SRC-11) |
 | FILE_TOO_LARGE | 413 | 5MB를 넘는 사진 | 미정 |
 | UNSUPPORTED_FILE_TYPE | 415 | jpg·png가 아닌 파일 | 미정 |
