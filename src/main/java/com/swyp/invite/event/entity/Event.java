@@ -61,6 +61,8 @@ public class Event {
 
     private String photoUrl;
 
+    private Integer fee;
+
     @Convert(converter = PiiEncryptionConverter.class)
     private String settlementInfo;
 
@@ -84,6 +86,7 @@ public class Event {
             String place,
             LocalDate rsvpDeadline,
             String photoUrl,
+            Integer fee,
             String settlementInfo) {
         this.hostUser = hostUser;
         this.hostCodeHash = hostCodeHash;
@@ -95,6 +98,7 @@ public class Event {
         this.place = place;
         this.rsvpDeadline = rsvpDeadline;
         this.photoUrl = photoUrl;
+        this.fee = fee;
         this.settlementInfo = settlementInfo;
     }
 }

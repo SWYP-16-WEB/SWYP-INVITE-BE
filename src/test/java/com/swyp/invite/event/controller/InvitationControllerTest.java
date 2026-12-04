@@ -47,9 +47,10 @@ class InvitationControllerTest {
     }
 
     @Test
-    void 비회원과_회원에게_동일한_공개_필드_아홉_개만_준다() throws Exception {
+    void 비회원과_회원에게_동일한_공개_필드_열한_개만_준다() throws Exception {
         Event event = event().rsvpDeadline(LocalDate.of(2027, 1, 10))
                 .photoUrl("https://example.com/photo.png")
+                .fee(25000)
                 .settlementInfo("가짜은행 000-000-000000")
                 .build();
         given(eventRepository.findByShareCode("abc123")).willReturn(Optional.of(event));
@@ -61,6 +62,8 @@ class InvitationControllerTest {
                   "eventAt": "2027-01-16T18:30:00+09:00",
                   "place": "우리 집",
                   "photoUrl": "https://example.com/photo.png",
+                  "fee": 25000,
+                  "settlementInfo": "가짜은행 000-000-000000",
                   "rsvpDeadline": "2027-01-10",
                   "rsvpOpen": true,
                   "edited": false
@@ -89,11 +92,37 @@ class InvitationControllerTest {
                                   "eventAt": "2027-01-16T18:30:00+09:00",
                                   "place": "우리 집",
                                   "photoUrl": null,
+                                  "fee": null,
+                                  "settlementInfo": null,
                                   "rsvpDeadline": null,
                                   "rsvpOpen": true,
                                   "edited": false
                                 }
                                 """, JsonCompareMode.STRICT));
+    }
+
+    @Test
+    void 참가비만_있으면_정산_정보는_null로_준다() throws Exception {
+        given(eventRepository.findByShareCode("abc123"))
+                .willReturn(Optional.of(event().fee(1).build()));
+
+        mvc.perform(get("/api/v1/invitations/abc123"))
+                .andExpect(status().isOk())
+                .andExpect(content().json("""
+                        {"fee":1,"settlementInfo":null}
+                        """));
+    }
+
+    @Test
+    void 정산_정보만_있으면_참가비는_null로_준다() throws Exception {
+        given(eventRepository.findByShareCode("abc123"))
+                .willReturn(Optional.of(event().settlementInfo("당일 현금 정산").build()));
+
+        mvc.perform(get("/api/v1/invitations/abc123"))
+                .andExpect(status().isOk())
+                .andExpect(content().json("""
+                        {"fee":null,"settlementInfo":"당일 현금 정산"}
+                        """));
     }
 
     @Test
@@ -132,9 +161,24 @@ class InvitationControllerTest {
     }
 
     @Test
+    void 만료_직전까지는_참가비와_정산_정보를_준다() throws Exception {
+        given(clock.instant()).willReturn(Instant.parse("2027-01-18T09:29:59.999999999Z"));
+        given(eventRepository.findByShareCode("abc123"))
+                .willReturn(Optional.of(
+                        event().fee(9999999).settlementInfo("당일 현금 정산").build()));
+
+        mvc.perform(get("/api/v1/invitations/abc123"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fee").value(9999999))
+                .andExpect(jsonPath("$.settlementInfo").value("당일 현금 정산"));
+    }
+
+    @Test
     void 시작_후_48시간이_되면_410과_공통_에러_응답을_준다() throws Exception {
         given(clock.instant()).willReturn(Instant.parse("2027-01-18T09:30:00Z"));
-        given(eventRepository.findByShareCode("abc123")).willReturn(Optional.of(event().build()));
+        given(eventRepository.findByShareCode("abc123"))
+                .willReturn(Optional.of(
+                        event().fee(25000).settlementInfo("당일 현금 정산").build()));
 
         mvc.perform(get("/api/v1/invitations/abc123"))
                 .andExpect(status().isGone())

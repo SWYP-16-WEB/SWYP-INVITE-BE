@@ -21,6 +21,7 @@ CREATE TABLE events (
     place VARCHAR(50) NOT NULL,
     rsvp_deadline DATE NULL,
     photo_url VARCHAR(500) NULL,
+    fee INT NULL,
     settlement_info VARCHAR(512) NULL,
     created_at DATETIME NOT NULL,
     updated_at DATETIME NOT NULL,
@@ -29,6 +30,7 @@ CREATE TABLE events (
     CONSTRAINT uk_events_host_code_hash UNIQUE (host_code_hash),
     CONSTRAINT uk_events_share_code UNIQUE (share_code),
     CONSTRAINT fk_events_host_user_id FOREIGN KEY (host_user_id) REFERENCES users (id) ON DELETE CASCADE,
+    CONSTRAINT ck_events_fee CHECK (fee BETWEEN 1 AND 9999999),
     CONSTRAINT ck_events_one_host CHECK ((host_user_id IS NULL) <> (host_code_hash IS NULL))
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
 
