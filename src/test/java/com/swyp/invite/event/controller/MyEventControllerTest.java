@@ -99,9 +99,40 @@ class MyEventControllerTest {
                 .andExpect(content().json("""
                         {"eventId":12,"shareCode":"share123","eventType":"BIRTHDAY","customEventType":null,
                         "title":"생일 파티","eventAt":"2027-01-16T18:30:00+09:00","place":"우리 집",
-                        "rsvpDeadline":null,"photoUrl":null,"photoKey":null,"settlementInfo":null,
+                        "rsvpDeadline":null,"photoUrl":null,"photoKey":null,"fee":null,"settlementInfo":null,
                         "status":"IN_PROGRESS","edited":false,"attendingCount":null}
                         """, JsonCompareMode.STRICT));
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            value = {"1|당일 현금 정산", "9999999|", "|당일 현금 정산", "|"},
+            delimiter = '|')
+    void 상세의_참가비와_정산_정보는_독립적으로_반환하고_미입력은_null로_유지한다(Integer fee, String settlementInfo) throws Exception {
+        Event event = event();
+        ReflectionTestUtils.setField(event, "fee", fee);
+        ReflectionTestUtils.setField(event, "settlementInfo", settlementInfo);
+        given(service.getEvent(12L, 7L)).willReturn(MyEventDetailResponse.from(event, EventStatus.DONE, false, 0L));
+
+        mvc.perform(get("/api/v1/events/12").with(loginAs(7L)))
+                .andExpect(status().isOk())
+                .andExpect(content()
+                        .json("{\"fee\":%s,\"settlementInfo\":%s}"
+                                .formatted(fee, settlementInfo == null ? "null" : "\"" + settlementInfo + "\"")));
+    }
+
+    @Test
+    void 만료된_상세도_조회하되_참가비와_정산_정보는_null로_유지한다() throws Exception {
+        Event event = event();
+        ReflectionTestUtils.setField(event, "fee", 25000);
+        ReflectionTestUtils.setField(event, "settlementInfo", "당일 현금 정산");
+        given(service.getEvent(12L, 7L)).willReturn(MyEventDetailResponse.from(event, EventStatus.DONE, true, 2L));
+
+        mvc.perform(get("/api/v1/events/12").with(loginAs(7L)))
+                .andExpect(status().isOk())
+                .andExpect(content().json("""
+                        {"fee":null,"settlementInfo":null,"attendingCount":2,"status":"DONE"}
+                        """));
     }
 
     @ParameterizedTest
