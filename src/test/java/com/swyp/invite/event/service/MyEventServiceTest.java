@@ -147,20 +147,46 @@ class MyEventServiceTest extends EntityTestSupport {
     }
 
     @ParameterizedTest
-    @CsvSource({"2027-01-18T18:29:59,false", "2027-01-18T18:30:00,true", "2027-01-18T18:30:01,true"})
-    void 정산_정보는_48시간부터_숨기고_DB_값은_유지한다(String time, boolean expired) {
+    @CsvSource({"2027-01-18T18:29:59.999999999,false", "2027-01-18T18:30:00,true", "2027-01-18T18:30:01,true"})
+    void 참가비와_정산_정보는_48시간부터_숨기고_DB_값과_참석_인원은_유지한다(String time, boolean expired) {
         Event event = persist(memberEvent(host, "settlement")
                 .eventAt(EVENT_AT)
+                .fee(25000)
                 .settlementInfo("회비는 당일 현금으로")
                 .build());
+        persist(new Rsvp(event, "참석자", Attendance.ATTENDING, null, null));
+        persist(new Rsvp(event, "불참자", Attendance.DECLINED, null, null));
         em.flush();
         em.clear();
         now(time);
         MyEventDetailResponse result = service.getEvent(event.getId(), host.getId());
+        assertThat(result.fee()).isEqualTo(expired ? null : 25000);
         assertThat(result.settlementInfo()).isEqualTo(expired ? null : "회비는 당일 현금으로");
+        assertThat(result.attendingCount()).isEqualTo(1);
+        assertThat(result.status()).isEqualTo(EventStatus.DONE);
+        assertThat(raw("select fee from events where id = ?", event.getId())).isEqualTo(25000);
         assertThat(raw("select settlement_info from events where id = ?", event.getId()))
                 .isNotNull()
                 .isNotEqualTo("회비는 당일 현금으로");
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            value = {"1|당일 현금 정산", "9999999|", "|당일 현금 정산", "|"},
+            delimiter = '|')
+    void 만료_전에는_저장된_참가비와_정산_정보를_독립적으로_조회한다(Integer fee, String settlementInfo) {
+        Event event = persist(memberEvent(host, "payment-detail")
+                .eventAt(EVENT_AT)
+                .fee(fee)
+                .settlementInfo(settlementInfo)
+                .build());
+        em.flush();
+        em.clear();
+
+        MyEventDetailResponse result = service.getEvent(event.getId(), host.getId());
+
+        assertThat(result.fee()).isEqualTo(fee);
+        assertThat(result.settlementInfo()).isEqualTo(settlementInfo);
     }
 
     @Test
@@ -205,6 +231,23 @@ class MyEventServiceTest extends EntityTestSupport {
         now("2027-01-17T00:00:00");
         assertThat(service.getEvent(event.getId(), host.getId()).attendingCount())
                 .isZero();
+    }
+
+    @Test
+    void 정산_정보가_이미_삭제되어도_만료된_참가비는_숨긴다() {
+        Event event = persist(memberEvent(host, "cleaned-payment")
+                .eventAt(EVENT_AT)
+                .fee(25000)
+                .build());
+        em.flush();
+        em.clear();
+        now("2027-01-18T18:30:00");
+
+        MyEventDetailResponse result = service.getEvent(event.getId(), host.getId());
+
+        assertThat(result.fee()).isNull();
+        assertThat(result.settlementInfo()).isNull();
+        assertThat(result.attendingCount()).isZero();
     }
 
     @Test
