@@ -13,6 +13,8 @@ public record InvitationResponse(
         OffsetDateTime eventAt,
         String place,
         String photoUrl,
+        Integer fee,
+        String settlementInfo,
         LocalDate rsvpDeadline,
         boolean rsvpOpen,
         boolean edited) {
@@ -25,6 +27,8 @@ public record InvitationResponse(
                 event.getEventAt().atZone(TimeConfig.KST).toOffsetDateTime(),
                 event.getPlace(),
                 event.getPhotoUrl(),
+                event.getFee(),
+                event.getSettlementInfo(),
                 event.getRsvpDeadline(),
                 rsvpOpen,
                 event.getEditedAt() != null);

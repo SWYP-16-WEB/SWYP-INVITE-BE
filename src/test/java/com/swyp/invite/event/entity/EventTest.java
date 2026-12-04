@@ -9,6 +9,9 @@ import jakarta.persistence.PersistenceException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class EventTest extends EntityTestSupport {
 
@@ -34,6 +37,28 @@ class EventTest extends EntityTestSupport {
         assertThat(found.getCreatedAt()).isNotNull();
         assertThat(found.getUpdatedAt()).isNotNull();
         assertThat(found.getEditedAt()).isNull();
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(ints = {1, 9999999})
+    void 참가비는_없거나_허용_범위의_정수로_저장한다(Integer fee) {
+        Event event = persist(lightEvent("fee-share").fee(fee).build());
+        em.flush();
+        em.clear();
+
+        assertThat(em.find(Event.class, event.getId()).getFee()).isEqualTo(fee);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {-1, 0, 10000000})
+    void 허용_범위_밖의_참가비는_저장되지_않는다(int fee) {
+        assertThatThrownBy(() -> {
+                    em.persist(lightEvent("fee-share").fee(fee).build());
+                    em.flush();
+                })
+                .isInstanceOf(PersistenceException.class)
+                .hasStackTraceContaining("ck_events_fee");
     }
 
     @Test

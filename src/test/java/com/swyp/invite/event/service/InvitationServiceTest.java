@@ -17,6 +17,8 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
@@ -56,6 +58,25 @@ class InvitationServiceTest extends EntityTestSupport {
         assertThat(light.rsvpOpen()).isFalse();
     }
 
+    @ParameterizedTest
+    @CsvSource(
+            value = {"1|당일 현금 정산", "9999999|", "|당일 현금 정산", "|"},
+            delimiter = '|')
+    void 저장된_참가비와_정산_정보를_독립적으로_조회한다(Integer fee, String settlementInfo) {
+        persist(lightEvent("payment123")
+                .eventAt(LocalDateTime.of(2027, 1, 16, 18, 30))
+                .fee(fee)
+                .settlementInfo(settlementInfo)
+                .build());
+        em.flush();
+        em.clear();
+
+        InvitationResponse response = service.getInvitation("payment123");
+
+        assertThat(response.fee()).isEqualTo(fee);
+        assertThat(response.settlementInfo()).isEqualTo(settlementInfo);
+    }
+
     @Test
     void 없는_공유_코드는_INVITATION_NOT_FOUND다() {
         assertThatThrownBy(() -> service.getInvitation("missing"))
@@ -68,6 +89,7 @@ class InvitationServiceTest extends EntityTestSupport {
     void 만료_작업이_아직_실행되지_않아도_만료된_초대장은_거절한다() {
         Event event = persist(lightEvent("expired123")
                 .eventAt(LocalDateTime.of(2027, 1, 8, 18, 30))
+                .fee(25000)
                 .settlementInfo("가짜은행 000-000-000000")
                 .build());
         em.flush();
