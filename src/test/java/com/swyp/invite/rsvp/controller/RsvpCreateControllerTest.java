@@ -16,6 +16,7 @@ import com.swyp.invite.event.entity.EventType;
 import com.swyp.invite.event.repository.EventRepository;
 import com.swyp.invite.event.service.EventTimePolicy;
 import com.swyp.invite.global.security.SecurityConfig;
+import com.swyp.invite.reminder.repository.ReminderRepository;
 import com.swyp.invite.rsvp.entity.Attendance;
 import com.swyp.invite.rsvp.entity.ReminderStatus;
 import com.swyp.invite.rsvp.entity.Rsvp;
@@ -52,6 +53,9 @@ class RsvpCreateControllerTest {
 
     @MockitoBean
     private RsvpRepository rsvpRepository;
+
+    @MockitoBean
+    private ReminderRepository reminderRepository;
 
     @MockitoBean
     private Clock clock;

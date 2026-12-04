@@ -172,6 +172,7 @@ DB 설계는 사람이 판단한다. AI 초안은 개발자가 정하기 전까�
 | reminders | event_id | BIGINT | 필수, 유니크, FK → events.id | 어느 이벤트의 리마인드인지. 지금은 이벤트당 하나라 유니크를 둠. 한 이벤트에 여러 번 보내게 되면 유니크만 뺌(개발자 결정, v0.17) | 확정 |
 | reminders | remind_at | DATETIME | 필수 | 리마인드 발송 시각. 화면의 「언제」 칩과 시·분으로 계산한 시각을 저장하는 안(피그마 2-3). v0.16까지 events.reminder_at | 확정 |
 | reminders | title | VARCHAR(50) | 필수 | 리마인드 메일의 제목(피그마 현재 2-3 「보낼 문구」의 첫 칸. 화면의 글자 수 표시는 28자). 필수(개발자 결정, v0.18). 길이 50은 events.title처럼 여유를 둠 | 확정 |
+| reminders | status | VARCHAR(20) | 필수, CHECK: PENDING / SENT | 모임 전체 리마인드 상태. 예약 생성 시 PENDING. API-08은 저장된 값을 반환하며 예약 행이 없으면 NONE. 수신자별 rsvps.reminder_status와 별개. SENT 갱신 시점·재시도는 발송 담당 범위(개발자 결정) | 확정 |
 | reminders | message | VARCHAR(500) | 필수 | 리마인드 메일의 본문(피그마 현재 2-3 「보낼 문구」의 둘째 칸. 화면의 글자 수 표시는 81자). v0.18에 필수로 바꿈(개발자 결정. v0.17까지 비어 있을 수 있음). 기본 문구는 화면이 미리 채워 보내고 서버는 빈 값을 받지 않음. 길이 500은 v0.15 그대로. v0.16까지 events.reminder_message | 확정 |
 
 v0.11 초안에서 뺀 컬럼: rsvps.phone(reminders로 옮김. 11-18판 때문에 다시 볼 것, OPEN-09), events.message·image_url(템플릿 방식으로 바뀜. 사진 첨부가 정해지면 사진 컬럼이 다시 필요, OPEN-23), events.concept(「AI가 만든 컨셉」은 SRC-06에만 있고 PRD에 없음). v0.14에서 뺀 컬럼: events.host_name(초대장의 호스트 이름, PRD에 없음, 개발자 결정). 체크리스트 순서 컬럼은 두지 않음(개발자 결정, 순서 바꾸기 기능 없음). v0.15에서 되살린 컬럼: checklist_items의 담당자(v0.11의 assignee_user_id를 뺐으나 11-18판 7-2에 담당자가 생김. 회원을 가리키는 키가 아니라 텍스트 초안). events.start_mode·headcount는 PM 답을 기다리며 표에 남겨 둠(OPEN-19·14). v0.15(SRC-11 팀 회의)에서 뺀 컬럼: rsvps.user_id(참여한 이벤트를 회원과 잇지 않음), events.host_password_hash(비밀번호 대신 입장 코드). 바꾼 컬럼: reminders.phone → email. 더한 컬럼: events.photo_url, events.reminder_at. 그 뒤 reminders 테이블을 없애고 rsvps.email·reminder_status로 합침(개발자 결정, v0.15). v0.15(SRC-12, 개발자 결정)에서 뺀 컬럼: events.template_code·invitation_text·invitation_edited_at·headcount, rsvps.updated_at, users.profile_image_url. 보류한 컬럼: checklist_items의 assignee·due_date·memo·product_url. 뺀 컬럼: events.start_mode(화면 이동에만 쓰는 값). 이름을 바꾼 컬럼: rsvps.status → attendance. 바꾼 컬럼: events.account_number·account_holder → settlement_info. 더한 컬럼: events.reminder_message. v0.16(개발자 결정)에서 더한 컬럼: events.event_type_custom(직접 입력한 유형 글자. event_type에는 정해진 값만 저장).
@@ -322,7 +323,7 @@ API를 두지 않는 안: 네이버 쇼핑 검색(PRD 7-2)은 화면이 항목 �
 | CHECKLIST_ITEM_NOT_FOUND | 404 | 없거나 해당 이벤트에 속하지 않는 체크리스트 항목. 삭제한 항목의 재요청 포함 | 미정 |
 | RSVP_CLOSED | 409 | 응답 기한이 지난 뒤의 응답 (PRD 2-1). 보통은 rsvpOpen으로 화면이 먼저 막음 | 입력칸을 숨기고 [응답 마감] |
 | EVENT_ENDED | 409 | 행사일이 지난 이벤트를 수정 (PRD 6-1), 또는 행사 다음 날 KST 00:00부터 체크리스트 항목 추가·수정·완료 체크·삭제 요청 | 미정 |
-| EVENT_EXPIRED | 410 | 모임 시작 이틀 뒤 만료된 초대장에 접근 (SRC-11) | 안내 문구 필요(SRC-11) |
+| EVENT_EXPIRED | 410 | 행사 시작 시각 +48시간부터 공개 초대장(API-06) 또는 회원 참석현황(API-08)에 접근. 정리 작업 실행 여부와 무관하게 차단 | 안내 문구 필요(SRC-11) |
 | FILE_TOO_LARGE | 413 | 5MB를 넘는 사진 | 미정 |
 | UNSUPPORTED_FILE_TYPE | 415 | jpg·png가 아닌 파일 | 미정 |
 | TOO_MANY_ATTEMPTS | 429 | 관리 코드를 여러 번 틀림, 사진을 너무 많이 올림 (OPEN-05) | 잠시 뒤 다시 시도 안내 |
