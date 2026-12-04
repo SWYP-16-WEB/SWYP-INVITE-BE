@@ -63,9 +63,11 @@ CREATE TABLE reminders (
     id BIGINT NOT NULL AUTO_INCREMENT,
     event_id BIGINT NOT NULL,
     remind_at DATETIME NOT NULL,
+    status VARCHAR(20) NOT NULL,
     title VARCHAR(50) NOT NULL,
     message VARCHAR(500) NOT NULL,
     PRIMARY KEY (id),
     CONSTRAINT uk_reminders_event_id UNIQUE (event_id),
+    CONSTRAINT ck_reminders_status CHECK (status IN ('PENDING', 'SENT')),
     CONSTRAINT fk_reminders_event_id FOREIGN KEY (event_id) REFERENCES events (id) ON DELETE CASCADE
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;

@@ -3,8 +3,11 @@ package com.swyp.invite.rsvp.service;
 import com.swyp.invite.event.entity.Event;
 import com.swyp.invite.event.repository.EventRepository;
 import com.swyp.invite.event.service.EventTimePolicy;
+import com.swyp.invite.global.TimeConfig;
 import com.swyp.invite.global.error.ApiException;
 import com.swyp.invite.global.error.ErrorCode;
+import com.swyp.invite.reminder.dto.ReminderSummaryStatus;
+import com.swyp.invite.reminder.repository.ReminderRepository;
 import com.swyp.invite.rsvp.dto.RsvpCreateRequest;
 import com.swyp.invite.rsvp.dto.RsvpResponse;
 import com.swyp.invite.rsvp.dto.RsvpSummaryResponse;
@@ -24,6 +27,7 @@ public class RsvpService {
     private final EventRepository eventRepository;
     private final RsvpRepository rsvpRepository;
     private final EventTimePolicy eventTimePolicy;
+    private final ReminderRepository reminderRepository;
 
     @Transactional
     public void createRsvp(String shareCode, RsvpCreateRequest request) {
@@ -48,6 +52,9 @@ public class RsvpService {
         if (status.retentionEnded()) {
             throw new ApiException(ErrorCode.EVENT_NOT_FOUND);
         }
+        if (status.expired()) {
+            throw new ApiException(ErrorCode.EVENT_EXPIRED);
+        }
         List<Rsvp> rsvps = rsvpRepository.findAllByEventIdOrderByCreatedAtDescIdDesc(eventId);
         long attendingCount = rsvps.stream()
                 .filter(rsvp -> rsvp.getAttendance() == Attendance.ATTENDING)
@@ -58,6 +65,16 @@ public class RsvpService {
         List<RsvpResponse> responses = rsvps.stream()
                 .map(rsvp -> RsvpResponse.from(rsvp, status.expired()))
                 .toList();
-        return new RsvpSummaryResponse(attendingCount, declinedCount, responses);
+        ReminderSummaryStatus reminderStatus = reminderRepository
+                .findByEventId(eventId)
+                .map(reminder -> ReminderSummaryStatus.from(reminder.getStatus()))
+                .orElse(ReminderSummaryStatus.NONE);
+        return new RsvpSummaryResponse(
+                event.getTitle(),
+                event.getEventAt().atZone(TimeConfig.KST).toOffsetDateTime(),
+                reminderStatus,
+                attendingCount,
+                declinedCount,
+                responses);
     }
 }

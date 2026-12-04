@@ -9,6 +9,8 @@ import com.swyp.invite.global.EntityTestSupport;
 import com.swyp.invite.global.TimeConfig;
 import com.swyp.invite.global.error.ApiException;
 import com.swyp.invite.global.error.ErrorCode;
+import com.swyp.invite.reminder.dto.ReminderSummaryStatus;
+import com.swyp.invite.reminder.entity.Reminder;
 import com.swyp.invite.rsvp.dto.RsvpResponse;
 import com.swyp.invite.rsvp.dto.RsvpSummaryResponse;
 import com.swyp.invite.rsvp.entity.Attendance;
@@ -22,6 +24,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
@@ -63,6 +66,10 @@ class RsvpServiceTest extends EntityTestSupport {
 
         RsvpSummaryResponse summary = service.getRsvps(event.getId(), host.getId());
 
+        assertThat(summary.title()).isEqualTo("생일 파티");
+        assertThat(summary.eventAt().toLocalDateTime()).isEqualTo(EVENT_AT);
+        assertThat(summary.eventAt().getOffset()).isEqualTo(ZoneOffset.ofHours(9));
+        assertThat(summary.reminderStatus()).isEqualTo(ReminderSummaryStatus.NONE);
         assertThat(summary.attendingCount()).isEqualTo(3);
         assertThat(summary.declinedCount()).isEqualTo(1);
         assertThat(summary.rsvps())
@@ -86,43 +93,89 @@ class RsvpServiceTest extends EntityTestSupport {
     }
 
     @ParameterizedTest
-    @CsvSource({"2027-01-18T18:29:59, false", "2027-01-18T18:30:00, true", "2027-01-18T18:30:01, true"})
-    void 만료_정리_전이라도_48시간부터_이메일을_숨기고_인원과_응답은_유지한다(String now, boolean hidden) {
+    @CsvSource({"2027-01-18T18:29:59.999999999, false", "2027-01-18T18:30:00, true", "2027-01-18T18:30:01, true"})
+    void 정리_작업과_관계없이_48시간부터_참석현황을_차단한다(String now, boolean expired) {
         Rsvp rsvp = response(event, "응답자", Attendance.ATTENDING, "guest@example.com");
         em.flush();
         em.clear();
         now(now);
 
-        RsvpSummaryResponse summary = service.getRsvps(event.getId(), host.getId());
-
-        assertThat(summary.attendingCount()).isEqualTo(1);
-        assertThat(summary.declinedCount()).isZero();
-        assertThat(summary.rsvps().getFirst().name()).isEqualTo("응답자");
-        assertThat(summary.rsvps().getFirst().email()).isEqualTo(hidden ? null : "guest@example.com");
+        if (expired) {
+            assertThatThrownBy(() -> service.getRsvps(event.getId(), host.getId()))
+                    .isInstanceOfSatisfying(
+                            ApiException.class,
+                            e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.EVENT_EXPIRED));
+        } else {
+            RsvpSummaryResponse summary = service.getRsvps(event.getId(), host.getId());
+            assertThat(summary.attendingCount()).isEqualTo(1);
+            assertThat(summary.declinedCount()).isZero();
+            assertThat(summary.rsvps().getFirst().name()).isEqualTo("응답자");
+            assertThat(summary.rsvps().getFirst().email()).isEqualTo("guest@example.com");
+        }
+        assertThat(count("rsvps")).isEqualTo(1);
         assertThat(raw("select email from rsvps where id = ?", rsvp.getId()))
                 .isNotNull()
                 .isNotEqualTo("guest@example.com");
     }
 
     @ParameterizedTest
-    @CsvSource({"2028-01-16T18:29:59, false", "2028-01-16T18:30:00, true", "2028-01-16T18:30:01, true"})
-    void 삭제_작업_전이라도_행사_시작_후_1년부터_조회할_수_없다(String now, boolean unavailable) {
-        response(event, "응답자", Attendance.ATTENDING, "guest@example.com");
+    @CsvSource({
+        "2028-01-16T18:29:59, EVENT_EXPIRED",
+        "2028-01-16T18:30:00, EVENT_NOT_FOUND",
+        "2028-01-16T18:30:01, EVENT_NOT_FOUND"
+    })
+    void 만료_후_1년부터는_보관_종료_404를_반환한다(String now, ErrorCode expected) {
         em.flush();
         em.clear();
         now(now);
 
-        if (unavailable) {
-            assertThatThrownBy(() -> service.getRsvps(event.getId(), host.getId()))
-                    .isInstanceOfSatisfying(
-                            ApiException.class,
-                            e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.EVENT_NOT_FOUND));
-        } else {
-            RsvpSummaryResponse summary = service.getRsvps(event.getId(), host.getId());
-            assertThat(summary.rsvps()).hasSize(1);
-            assertThat(summary.rsvps().getFirst().email()).isNull();
-        }
+        assertThatThrownBy(() -> service.getRsvps(event.getId(), host.getId()))
+                .isInstanceOfSatisfying(
+                        ApiException.class, e -> assertThat(e.getErrorCode()).isEqualTo(expected));
         assertThat(count("events")).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PENDING", "SENT"})
+    void 개인별_발송_결과와_무관하게_예약에_저장된_전체_상태를_준다(String status) {
+        Reminder reminder = persist(new Reminder(event, EVENT_AT.minusDays(1), "모임 알림", "내일 만나요"));
+        persist(new Rsvp(event, "실패 응답자", Attendance.ATTENDING, "failed@example.com", ReminderStatus.FAILED));
+        persist(new Rsvp(event, "성공 응답자", Attendance.ATTENDING, "sent@example.com", ReminderStatus.SENT));
+        em.flush();
+        em.createNativeQuery("update reminders set status = ?1 where id = ?2")
+                .setParameter(1, status)
+                .setParameter(2, reminder.getId())
+                .executeUpdate();
+        em.clear();
+
+        RsvpSummaryResponse summary = service.getRsvps(event.getId(), host.getId());
+
+        assertThat(summary.reminderStatus()).isEqualTo(ReminderSummaryStatus.valueOf(status));
+        assertThat(summary.attendingCount()).isEqualTo(2);
+    }
+
+    @Test
+    void 다른_모임의_예약은_현재_모임의_상태에_영향을_주지_않는다() {
+        Event other = persist(memberEvent(host, "other123").eventAt(EVENT_AT).build());
+        persist(new Reminder(other, EVENT_AT.minusDays(1), "다른 모임 알림", "내일 만나요"));
+        em.flush();
+        em.clear();
+
+        assertThat(service.getRsvps(event.getId(), host.getId()).reminderStatus())
+                .isEqualTo(ReminderSummaryStatus.NONE);
+    }
+
+    @Test
+    void 이메일이_정리되어도_만료_후에는_목록을_반환하지_않는다() {
+        response(event, "응답자", Attendance.ATTENDING, null);
+        em.flush();
+        em.clear();
+        now("2027-01-18T18:30:00");
+
+        assertThatThrownBy(() -> service.getRsvps(event.getId(), host.getId()))
+                .isInstanceOfSatisfying(
+                        ApiException.class, e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.EVENT_EXPIRED));
+        assertThat(count("rsvps")).isEqualTo(1);
     }
 
     @Test

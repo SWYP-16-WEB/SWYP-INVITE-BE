@@ -13,6 +13,8 @@ import com.swyp.invite.event.entity.EventType;
 import com.swyp.invite.event.repository.EventRepository;
 import com.swyp.invite.event.service.EventTimePolicy;
 import com.swyp.invite.global.security.SecurityConfig;
+import com.swyp.invite.reminder.entity.Reminder;
+import com.swyp.invite.reminder.repository.ReminderRepository;
 import com.swyp.invite.rsvp.entity.Attendance;
 import com.swyp.invite.rsvp.entity.ReminderStatus;
 import com.swyp.invite.rsvp.entity.Rsvp;
@@ -26,6 +28,8 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -46,6 +50,9 @@ class RsvpControllerTest {
 
     @MockitoBean
     private RsvpRepository rsvpRepository;
+
+    @MockitoBean
+    private ReminderRepository reminderRepository;
 
     @MockitoBean
     private Clock clock;
@@ -79,6 +86,9 @@ class RsvpControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(content().json("""
                         {
+                          "title": "생일 파티",
+                          "eventAt": "2027-01-16T18:30:00+09:00",
+                          "reminderStatus": "NONE",
                           "attendingCount": 1,
                           "declinedCount": 1,
                           "rsvps": [
@@ -98,8 +108,10 @@ class RsvpControllerTest {
 
         mvc.perform(get("/api/v1/events/15/rsvps").with(loginAs(7L)))
                 .andExpect(status().isOk())
-                .andExpect(content()
-                        .json("{\"attendingCount\":0,\"declinedCount\":0,\"rsvps\":[]}", JsonCompareMode.STRICT));
+                .andExpect(content().json("""
+                                {"title":"생일 파티","eventAt":"2027-01-16T18:30:00+09:00",
+                                 "reminderStatus":"NONE","attendingCount":0,"declinedCount":0,"rsvps":[]}
+                                """, JsonCompareMode.STRICT));
     }
 
     @Test
@@ -108,7 +120,7 @@ class RsvpControllerTest {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
 
-        verifyNoInteractions(eventRepository, rsvpRepository);
+        verifyNoInteractions(eventRepository, rsvpRepository, reminderRepository);
     }
 
     @Test
@@ -119,7 +131,7 @@ class RsvpControllerTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
 
-        verifyNoInteractions(rsvpRepository);
+        verifyNoInteractions(rsvpRepository, reminderRepository);
     }
 
     @Test
@@ -131,7 +143,7 @@ class RsvpControllerTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
 
-        verifyNoInteractions(rsvpRepository);
+        verifyNoInteractions(rsvpRepository, reminderRepository);
     }
 
     @Test
@@ -144,25 +156,49 @@ class RsvpControllerTest {
                         {"code":"EVENT_NOT_FOUND","message":"존재하지 않는 이벤트입니다","errors":[]}
                         """, JsonCompareMode.STRICT));
 
-        verifyNoInteractions(rsvpRepository);
+        verifyNoInteractions(rsvpRepository, reminderRepository);
     }
 
     @Test
-    void 정확히_48시간부터_이메일을_null로_반환한다() throws Exception {
+    void 정확히_48시간부터_응답과_예약을_읽지_않고_410으로_차단한다() throws Exception {
         given(clock.instant()).willReturn(Instant.parse("2027-01-18T09:30:00Z"));
         given(eventRepository.findById(15L)).willReturn(Optional.of(event));
+
+        mvc.perform(get("/api/v1/events/15/rsvps").with(loginAs(7L)))
+                .andExpect(status().isGone())
+                .andExpect(content().json("""
+                        {"code":"EVENT_EXPIRED","message":"만료된 초대장입니다","errors":[]}
+                        """, JsonCompareMode.STRICT));
+
+        verifyNoInteractions(rsvpRepository, reminderRepository);
+    }
+
+    @Test
+    void 만료_직전까지_이메일과_모임_정보를_조회한다() throws Exception {
+        given(clock.instant()).willReturn(Instant.parse("2027-01-18T09:29:59.999999999Z"));
+        given(eventRepository.findById(15L)).willReturn(Optional.of(event));
         given(rsvpRepository.findAllByEventIdOrderByCreatedAtDescIdDesc(15L))
-                .willReturn(
-                        List.of(response("응답자A", Attendance.ATTENDING, "guest@example.com", "2027-01-17T02:00:00")));
+                .willReturn(List.of(response("응답자", Attendance.ATTENDING, "guest@example.com", "2027-01-17T02:00:00")));
 
         mvc.perform(get("/api/v1/events/15/rsvps").with(loginAs(7L)))
                 .andExpect(status().isOk())
-                .andExpect(content().json("""
-                        {"attendingCount":1,"declinedCount":0,"rsvps":[
-                          {"name":"응답자A","email":null,"attendance":"ATTENDING",
-                           "respondedAt":"2027-01-17T02:00:00+09:00"}
-                        ]}
-                        """, JsonCompareMode.STRICT));
+                .andExpect(jsonPath("$.rsvps[0].email").value("guest@example.com"))
+                .andExpect(jsonPath("$.eventAt").value("2027-01-16T18:30:00+09:00"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PENDING", "SENT"})
+    void 예약이_있으면_모임_전체_상태를_반환한다(String status) throws Exception {
+        Reminder reminder = new Reminder(event, LocalDateTime.of(2027, 1, 15, 10, 0), "모임 알림", "내일 만나요");
+        ReflectionTestUtils.setField(
+                reminder, "status", com.swyp.invite.reminder.entity.ReminderStatus.valueOf(status));
+        given(eventRepository.findById(15L)).willReturn(Optional.of(event));
+        given(rsvpRepository.findAllByEventIdOrderByCreatedAtDescIdDesc(15L)).willReturn(List.of());
+        given(reminderRepository.findByEventId(15L)).willReturn(Optional.of(reminder));
+
+        mvc.perform(get("/api/v1/events/15/rsvps").with(loginAs(7L)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reminderStatus").value(status));
     }
 
     @Test
@@ -174,7 +210,7 @@ class RsvpControllerTest {
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("EVENT_NOT_FOUND"));
 
-        verifyNoInteractions(rsvpRepository);
+        verifyNoInteractions(rsvpRepository, reminderRepository);
     }
 
     private Rsvp response(String name, Attendance attendance, String email, String createdAt) {
