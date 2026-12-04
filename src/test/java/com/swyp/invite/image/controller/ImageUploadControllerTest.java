@@ -11,6 +11,7 @@ import com.swyp.invite.global.security.SecurityConfig;
 import com.swyp.invite.image.service.ImageUploadService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -33,11 +34,9 @@ class ImageUploadControllerTest {
     private MockMvc mvc;
 
     @ParameterizedTest
-    @ValueSource(strings = {"jpeg", "png"})
-    void 비회원은_오_메비바이트까지_업로드_주소를_받는다(String format) throws Exception {
-        String extension = "jpeg".equals(format) ? "jpg" : "png";
-
-        issue("image/" + format, "5242880")
+    @CsvSource({"image/jpeg, jpg", "image/png, png", "image/webp, webp"})
+    void 비회원은_오_메비바이트까지_업로드_주소를_받는다(String contentType, String extension) throws Exception {
+        issue(contentType, "5242880")
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.photoKey").value(matchesPattern("invitations/[a-f0-9-]{36}\\." + extension)))
                 .andExpect(jsonPath("$.uploadUrl").value(containsString("X-Amz-Expires=300")))
@@ -52,10 +51,9 @@ class ImageUploadControllerTest {
                 .andExpect(jsonPath("$.code").value("FILE_TOO_LARGE"));
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"image/heic", "image/webp"})
-    void 지원하지_않는_형식이면_415를_준다(String contentType) throws Exception {
-        issue(contentType, "1024")
+    @Test
+    void 지원하지_않는_형식이면_415를_준다() throws Exception {
+        issue("image/heic", "1024")
                 .andExpect(status().isUnsupportedMediaType())
                 .andExpect(jsonPath("$.code").value("UNSUPPORTED_FILE_TYPE"));
     }

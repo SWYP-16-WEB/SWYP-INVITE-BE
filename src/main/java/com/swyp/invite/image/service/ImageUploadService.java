@@ -19,7 +19,8 @@ import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequ
 @Service
 public class ImageUploadService {
 
-    private static final Map<String, String> EXTENSIONS = Map.of("image/jpeg", ".jpg", "image/png", ".png");
+    private static final Map<String, String> EXTENSIONS =
+            Map.of("image/jpeg", ".jpg", "image/png", ".png", "image/webp", ".webp");
     private static final BigDecimal MAX_SIZE = BigDecimal.valueOf(5L * 1024 * 1024);
     private static final Duration EXPIRES_IN = Duration.ofMinutes(5);
 
