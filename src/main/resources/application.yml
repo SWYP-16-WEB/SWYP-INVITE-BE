@@ -11,6 +11,9 @@ spring:
       ddl-auto: validate
 
 app:
+  reminder:
+    dispatcher:
+      enabled: ${REMINDER_DISPATCH_ENABLED:false}
   mail:
     ses:
       enabled: ${SES_ENABLED:false}

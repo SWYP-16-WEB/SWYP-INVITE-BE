@@ -21,19 +21,20 @@ class SchemaTest {
     EntityManager em;
 
     @Test
-    void V1이_테이블_다섯_개를_만든다() {
+    void V1이_테이블_여섯_개를_만든다() {
         List<?> tables = em.createNativeQuery("""
                 select table_name from information_schema.tables
                 where table_schema = database() and table_name <> 'flyway_schema_history'
                 order by table_name
                 """).getResultList();
 
-        assertThat(tables).hasToString("[checklist_items, events, reminders, rsvps, users]");
+        assertThat(tables).hasToString("[checklist_items, events, reminder_deliveries, reminders, rsvps, users]");
     }
 
     @Test
     void 컬럼이_backend_md의_테이블_표와_같다() throws IOException {
-        List<String> tables = List.of("users", "events", "checklist_items", "rsvps", "reminders");
+        List<String> tables =
+                List.of("users", "events", "checklist_items", "rsvps", "reminders", "reminder_deliveries");
         List<String> documented = Files.readAllLines(Path.of("docs/backend.md")).stream()
                 .map(line -> line.split("\\|"))
                 .filter(cells -> cells.length > 2 && tables.contains(cells[1].strip()))

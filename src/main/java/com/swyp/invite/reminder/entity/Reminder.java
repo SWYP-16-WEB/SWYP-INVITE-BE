@@ -45,6 +45,24 @@ public class Reminder {
 
     private String message;
 
+    private LocalDateTime dispatchStartedAt;
+
+    private Integer targetCount;
+
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    private ReminderDispatchResult dispatchResult;
+
+    public void startDispatch(LocalDateTime now, int targetCount) {
+        this.dispatchStartedAt = now;
+        this.targetCount = targetCount;
+    }
+
+    public void finishDispatch(ReminderDispatchResult result) {
+        this.status = ReminderStatus.SENT;
+        this.dispatchResult = result;
+    }
+
     public Reminder(Event event, LocalDateTime remindAt, String title, String message) {
         this.event = event;
         this.status = ReminderStatus.PENDING;

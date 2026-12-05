@@ -167,14 +167,26 @@ DB 설계는 사람이 판단한다. AI 초안은 개발자가 정하기 전까�
 | rsvps | name | VARCHAR(30) | 필수 | 게스트 이름 (PRD 2-1) | 확정 |
 | rsvps | attendance | VARCHAR(20) | 필수 | 참석 / 불참 (PRD 2-1). reminder_status와 헷갈리지 않게 status에서 이름을 바꿈(개발자 결정, v0.15) | 확정 |
 | rsvps | email | VARCHAR(512) | 비어 있을 수 있음 | 리마인드를 받을 이메일(선택 입력). 비어 있으면 리마인드를 받지 않음. 암호화해서 저장하고 모임 시작 이틀 뒤 만료 때 비움(개발자 결정, v0.15). 암호화한 값이 원문보다 길어 길이를 512로 둠(개발자 결정, v0.17. v0.16까지 255. 계산은 표 아래) | 확정 |
-| rsvps | reminder_status | VARCHAR(20) | 비어 있을 수 있음 | 대기 / 발송됨 / 실패. 이메일이 없으면 비워 둠. 중복 발송을 막고 실패를 구분함. 실패해도 다시 보내지 않음. 보낸 시각은 따로 두지 않고 서버 로그로 봄(개발자 결정, v0.15) | 확정 |
+| rsvps | reminder_status | VARCHAR(20) | 비어 있을 수 있음 | 개인별 최종 결과 PENDING / SENT / FAILED. 이메일이 없으면 비워 둠. 재시도 중에는 PENDING을 유지하며 상세 이력은 reminder_deliveries에 저장(BE 결정, #83) | 확정 |
 | rsvps | created_at | DATETIME | 필수 | 응답 시각 | 확정 |
 | reminders | id | BIGINT | PK, 자동 증가 | 리마인드 설정 구분. 호스트가 리마인드를 설정한 이벤트에만 행이 있음(개발자 결정, v0.17. v0.16까지는 events의 두 컬럼) | 확정 |
 | reminders | event_id | BIGINT | 필수, 유니크, FK → events.id | 어느 이벤트의 리마인드인지. 지금은 이벤트당 하나라 유니크를 둠. 한 이벤트에 여러 번 보내게 되면 유니크만 뺌(개발자 결정, v0.17) | 확정 |
 | reminders | remind_at | DATETIME | 필수 | 리마인드 발송 시각. 화면의 「언제」 칩과 시·분으로 계산한 시각을 저장하는 안(피그마 2-3). v0.16까지 events.reminder_at | 확정 |
 | reminders | title | VARCHAR(50) | 필수 | 리마인드 메일의 제목(피그마 현재 2-3 「보낼 문구」의 첫 칸. 화면의 글자 수 표시는 28자). 필수(개발자 결정, v0.18). 길이 50은 events.title처럼 여유를 둠 | 확정 |
-| reminders | status | VARCHAR(20) | 필수, CHECK: PENDING / SENT | 모임 전체 리마인드 상태. 예약 생성 시 PENDING. API-08은 저장된 값을 반환하며 예약 행이 없으면 NONE. 수신자별 rsvps.reminder_status와 별개. SENT 갱신 시점·재시도는 발송 담당 범위(개발자 결정) | 확정 |
-| reminders | message | VARCHAR(500) | 필수 | 리마인드 메일의 본문(피그마 현재 2-3 「보낼 문구」의 둘째 칸. 화면의 글자 수 표시는 81자). v0.18에 필수로 바꿈(개발자 결정. v0.17까지 비어 있을 수 있음). 기본 문구는 화면이 미리 채워 보내고 서버는 빈 값을 받지 않음. 길이 500은 v0.15 그대로. v0.16까지 events.reminder_message | 확정 |
+| reminders | status | VARCHAR(20) | 필수, CHECK: PENDING / SENT | 예약·처리 중 PENDING, 대상 전체 처리 종료 시 SENT(전체 성공을 의미하지 않음). API-08은 예약 행이 없으면 NONE. 개별 결과는 reminder_deliveries에 보존(BE 결정, #83) | 확정 |
+| reminders | message | VARCHAR(500) | 필수 | 호스트가 입력한 리마인드 본문. 기본 문구 미제공(빈칸 시작), API-14 입력 최대 81자·공백 및 줄바꿈 포함. 빈 본문은 서버에서 거부. DB 길이 500은 저장 여유 유지(PM 피드백 및 #83) | 확정 |
+| reminders | dispatch_started_at | DATETIME | 비어 있을 수 있음 | 최초 대상 확정 시각. 값이 있으면 설정 수정 차단(BE 결정, #83) | 확정 |
+| reminders | target_count | INT | 비어 있을 수 있음, CHECK: 0 이상 | 확정 대상 수. 미시작은 NULL, 대상 없음은 0(BE 결정, #83) | 확정 |
+| reminders | dispatch_result | VARCHAR(30) | 비어 있을 수 있음, CHECK: PROCESSED / NO_TARGETS / EVENT_STARTED | 종료 사유. 처리 중에는 NULL(BE 결정, #83) | 확정 |
+| reminder_deliveries | id | BIGINT | PK, 자동 증가 | 예약·응답별 발송 기록(BE 결정, #83) | 확정 |
+| reminder_deliveries | reminder_id | BIGINT | 필수, FK → reminders.id, ON DELETE CASCADE | rsvp_id와 조합 유니크 | 확정 |
+| reminder_deliveries | rsvp_id | BIGINT | 필수, FK → rsvps.id, ON DELETE CASCADE | 이메일을 복제하지 않고 암호화된 응답 참조 | 확정 |
+| reminder_deliveries | status | VARCHAR(20) | 필수, CHECK: PENDING / SENDING / SENT / FAILED | 대기 / 시도 중 / SES 접수 / 최종 실패. status·next_attempt_at 복합 인덱스 | 확정 |
+| reminder_deliveries | attempt_count | INT | 필수, 기본 0, CHECK: 0~2 | 최초 요청과 최대 1회 재시도를 포함한 선점 횟수 | 확정 |
+| reminder_deliveries | next_attempt_at | DATETIME | 비어 있을 수 있음 | PENDING의 재시도 가능 시각 또는 SENDING의 회수 가능 시각. 종료 시 NULL | 확정 |
+| reminder_deliveries | last_attempt_at | DATETIME | 비어 있을 수 있음 | 가장 최근 시도 선점 시각 | 확정 |
+| reminder_deliveries | ses_message_id | VARCHAR(255) | 비어 있을 수 있음 | 성공 시 SES 접수 ID. 실제 수신 보장은 아님 | 확정 |
+| reminder_deliveries | failure_code | VARCHAR(30) | 비어 있을 수 있음, CHECK: SEND_FAILED / EVENT_STARTED / LEASE_EXPIRED | 오류 원문·개인정보 대신 실패 분류만 보관 | 확정 |
 
 v0.11 초안에서 뺀 컬럼: rsvps.phone(reminders로 옮김. 11-18판 때문에 다시 볼 것, OPEN-09), events.message·image_url(템플릿 방식으로 바뀜. 사진 첨부가 정해지면 사진 컬럼이 다시 필요, OPEN-23), events.concept(「AI가 만든 컨셉」은 SRC-06에만 있고 PRD에 없음). v0.14에서 뺀 컬럼: events.host_name(초대장의 호스트 이름, PRD에 없음, 개발자 결정). 체크리스트 순서 컬럼은 두지 않음(개발자 결정, 순서 바꾸기 기능 없음). v0.15에서 되살린 컬럼: checklist_items의 담당자(v0.11의 assignee_user_id를 뺐으나 11-18판 7-2에 담당자가 생김. 회원을 가리키는 키가 아니라 텍스트 초안). events.start_mode·headcount는 PM 답을 기다리며 표에 남겨 둠(OPEN-19·14). v0.15(SRC-11 팀 회의)에서 뺀 컬럼: rsvps.user_id(참여한 이벤트를 회원과 잇지 않음), events.host_password_hash(비밀번호 대신 입장 코드). 바꾼 컬럼: reminders.phone → email. 더한 컬럼: events.photo_url, events.reminder_at. 그 뒤 reminders 테이블을 없애고 rsvps.email·reminder_status로 합침(개발자 결정, v0.15). v0.15(SRC-12, 개발자 결정)에서 뺀 컬럼: events.template_code·invitation_text·invitation_edited_at·headcount, rsvps.updated_at, users.profile_image_url. 보류한 컬럼: checklist_items의 assignee·due_date·memo·product_url. 뺀 컬럼: events.start_mode(화면 이동에만 쓰는 값). 이름을 바꾼 컬럼: rsvps.status → attendance. 바꾼 컬럼: events.account_number·account_holder → settlement_info. 더한 컬럼: events.reminder_message. v0.16(개발자 결정)에서 더한 컬럼: events.event_type_custom(직접 입력한 유형 글자. event_type에는 정해진 값만 저장).
 
@@ -327,6 +339,7 @@ API를 두지 않는 안: 네이버 쇼핑 검색(PRD 7-2)은 화면이 항목 �
 | EVENT_ENDED | 409 | 행사일이 지난 이벤트를 수정 (PRD 6-1), 또는 행사 다음 날 KST 00:00부터 체크리스트 항목 추가·수정·완료 체크·삭제 요청 | 미정 |
 | REMINDER_CLOSED | 409 | 행사 시작 시각(eventAt)부터 리마인드 설정 조회(GET)·저장(PUT) 요청 | 행사 시작 안내 후 참석현황으로 복귀 |
 | REMINDER_ALREADY_SENT | 409 | 행사 시작 전 이미 발송 완료(SENT)된 리마인드 설정의 수정 요청 | 발송 완료 안내 후 참석현황 새로 조회 |
+| REMINDER_DISPATCH_STARTED | 409 | 발송 대상 확정 후 처리 중인 리마인드의 수정 요청(BE 결정, #83) | 수정 중단 후 참석현황 새로 조회 |
 | EVENT_EXPIRED | 410 | 행사 시작 시각 +48시간부터 공개 초대장(API-06) 또는 회원 참석현황(API-08)에 접근. 정리 작업 실행 여부와 무관하게 차단 | 안내 문구 필요(SRC-11) |
 | FILE_TOO_LARGE | 413 | 5MB를 넘는 사진 | 미정 |
 | UNSUPPORTED_FILE_TYPE | 415 | jpg·png가 아닌 파일 | 미정 |
