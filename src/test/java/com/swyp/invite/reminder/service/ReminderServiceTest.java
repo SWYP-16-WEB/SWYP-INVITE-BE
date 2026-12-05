@@ -62,6 +62,25 @@ class ReminderServiceTest extends EntityTestSupport {
     }
 
     @Test
+    void 회원과_라이트_모두_발송시작후_조회는_허용하고_수정은_차단한다() {
+        for (Event event : java.util.List.of(member, light)) {
+            Reminder reminder = persist(new Reminder(event, LocalDateTime.of(2027, 1, 10, 11, 0), "제목", "본문"));
+            reminder.startDispatch(LocalDateTime.of(2027, 1, 10, 11, 0), 1);
+        }
+        em.flush();
+        assertThat(service.get(member.getId(), host.getId())).isPresent();
+        assertThat(service.getByHostCode(CODE)).isPresent();
+        assertThatThrownBy(() -> service.put(member.getId(), host.getId(), request("2027-01-15T12:00:00+09:00")))
+                .isInstanceOfSatisfying(
+                        ApiException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.REMINDER_DISPATCH_STARTED));
+        assertThatThrownBy(() -> service.putByHostCode(CODE, request("2027-01-15T12:00:00+09:00")))
+                .isInstanceOfSatisfying(
+                        ApiException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.REMINDER_DISPATCH_STARTED));
+    }
+
+    @Test
     void 회원_최초_저장과_조회는_동일한_설정을_반환한다() {
         ReminderResponse response = service.put(member.getId(), host.getId(), request("2027-01-15T12:00:00+09:00"));
         em.flush();

@@ -61,4 +61,8 @@ public class Rsvp {
         this.email = email;
         this.reminderStatus = reminderStatus;
     }
+
+    public void recordReminderResult(boolean sent) {
+        reminderStatus = sent ? ReminderStatus.SENT : ReminderStatus.FAILED;
+    }
 }

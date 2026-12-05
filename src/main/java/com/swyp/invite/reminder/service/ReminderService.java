@@ -80,6 +80,9 @@ public class ReminderService {
         if (current.isPresent() && current.get().getStatus() == ReminderStatus.SENT) {
             throw new ApiException(ErrorCode.REMINDER_ALREADY_SENT);
         }
+        if (current.isPresent() && current.get().getDispatchStartedAt() != null) {
+            throw new ApiException(ErrorCode.REMINDER_DISPATCH_STARTED);
+        }
         OffsetDateTime requestedAt = request.reminderAt();
         if (requestedAt.getNano() != 0
                 || !requestedAt.isAfter(now.atZone(TimeConfig.KST).toOffsetDateTime())
