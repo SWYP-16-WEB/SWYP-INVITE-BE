@@ -1,17 +1,29 @@
 package com.swyp.invite.event.repository;
 
 import com.swyp.invite.event.entity.Event;
+import jakarta.persistence.LockModeType;
 import java.time.LocalDateTime;
 import java.util.Optional;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface EventRepository extends JpaRepository<Event, Long> {
 
     Optional<Event> findByShareCode(String shareCode);
+
+    Optional<Event> findByHostCodeHash(String hostCodeHash);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select e from Event e where e.id = :eventId")
+    Optional<Event> findByIdForUpdate(@Param("eventId") Long eventId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select e from Event e where e.hostCodeHash = :hostCodeHash")
+    Optional<Event> findByHostCodeHashForUpdate(@Param("hostCodeHash") String hostCodeHash);
 
     @Query(value = """
             SELECT e.* FROM events e
