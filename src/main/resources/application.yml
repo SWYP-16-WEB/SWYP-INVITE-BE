@@ -11,6 +11,11 @@ spring:
       ddl-auto: validate
 
 app:
+  mail:
+    ses:
+      enabled: ${SES_ENABLED:false}
+      region: ${SES_REGION:${AWS_REGION:ap-northeast-2}}
+      from-email: ${SES_FROM_EMAIL:}
   login:
     frontend-url: ${FRONTEND_URL:}
     success-path: /login/callback
