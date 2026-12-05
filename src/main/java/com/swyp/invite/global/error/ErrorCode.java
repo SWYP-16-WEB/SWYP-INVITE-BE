@@ -18,6 +18,8 @@ public enum ErrorCode {
     CHECKLIST_ITEM_NOT_FOUND(404, "존재하지 않는 체크리스트 항목입니다"),
     RSVP_CLOSED(409, "응답 기간이 끝났습니다"),
     EVENT_ENDED(409, "행사일이 지난 이벤트는 수정할 수 없습니다"),
+    REMINDER_CLOSED(409, "행사가 시작되어 리마인드를 조회하거나 설정할 수 없습니다"),
+    REMINDER_ALREADY_SENT(409, "이미 발송된 리마인드는 수정할 수 없습니다"),
     EVENT_EXPIRED(410, "만료된 초대장입니다"),
     FILE_TOO_LARGE(413, "파일이 너무 큽니다"),
     UNSUPPORTED_FILE_TYPE(415, "지원하지 않는 파일 형식입니다"),

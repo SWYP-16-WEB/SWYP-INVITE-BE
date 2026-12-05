@@ -52,4 +52,10 @@ public class Reminder {
         this.title = title;
         this.message = message;
     }
+
+    public void update(LocalDateTime remindAt, String title, String message) {
+        this.remindAt = remindAt;
+        this.title = title;
+        this.message = message;
+    }
 }
