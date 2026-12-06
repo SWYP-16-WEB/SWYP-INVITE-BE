@@ -3,6 +3,7 @@ package com.swyp.invite.event.repository;
 import com.swyp.invite.event.entity.Event;
 import jakarta.persistence.LockModeType;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
@@ -24,6 +25,15 @@ public interface EventRepository extends JpaRepository<Event, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select e from Event e where e.hostCodeHash = :hostCodeHash")
     Optional<Event> findByHostCodeHashForUpdate(@Param("hostCodeHash") String hostCodeHash);
+
+    @Query("""
+            select e.id from Event e
+            where e.eventAt <= :cutoff
+              and (e.settlementInfo is not null or exists (
+                select r.id from Rsvp r where r.event = e and r.email is not null))
+            order by e.eventAt, e.id
+            """)
+    List<Long> findExpiredContactCandidateIds(@Param("cutoff") LocalDateTime cutoff, Pageable pageable);
 
     @Query(value = """
             SELECT e.* FROM events e
