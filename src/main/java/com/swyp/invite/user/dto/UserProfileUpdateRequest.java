@@ -1,5 +1,6 @@
 package com.swyp.invite.user.dto;
 
+import com.swyp.invite.global.Texts;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -14,16 +15,8 @@ public record UserProfileUpdateRequest(
         @Size(max = 40, message = "정산정보는 40자 이하로 입력해 주세요") String settlementInfo) {
 
     public UserProfileUpdateRequest {
-        nickname = clean(nickname);
-        email = clean(email);
-        settlementInfo = clean(settlementInfo);
-    }
-
-    private static String clean(String value) {
-        if (value == null) {
-            return null;
-        }
-        String stripped = value.strip();
-        return stripped.isEmpty() ? null : stripped;
+        nickname = Texts.clean(nickname);
+        email = Texts.clean(email);
+        settlementInfo = Texts.clean(settlementInfo);
     }
 }

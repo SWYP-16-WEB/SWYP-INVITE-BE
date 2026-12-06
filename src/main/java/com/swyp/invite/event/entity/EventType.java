@@ -10,5 +10,7 @@ public enum EventType {
     FIRST_BIRTHDAY,
     STUDY_SEMINAR,
     RECITAL,
+    YEAR_END_PARTY,
+    CHRISTMAS_PARTY,
     CUSTOM
 }

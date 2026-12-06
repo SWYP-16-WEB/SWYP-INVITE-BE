@@ -44,6 +44,7 @@ public class SecurityConfig {
         http.requestCache(cache -> cache.disable());
         http.logout(logout -> {
             logout.logoutUrl("/api/v1/auth/logout");
+            logout.deleteCookies("JSESSIONID");
             logout.logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT));
         });
         http.exceptionHandling(handling -> {

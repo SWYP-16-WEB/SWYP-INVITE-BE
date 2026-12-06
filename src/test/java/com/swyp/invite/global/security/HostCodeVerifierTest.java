@@ -19,9 +19,17 @@ class HostCodeVerifierTest {
                 .isEqualTo("1f55571d034cc913bf067dcb0b56be2064461dd73f0d11f2a94d57265b6df2f5");
     }
 
-    @Test
-    void 앞뒤_공백만_제거한다() {
-        assertThat(verifier.hash(" \t23456789ABCDEFGH\n ")).isEqualTo(verifier.hash("23456789ABCDEFGH"));
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                " \t23456789ABCDEFGH\n ",
+                "23456789abcdefgh",
+                "2345-6789-ABCD-EFGH",
+                "2345 6789 abcd efgh",
+                " 2345-6789 abcd-efgh\n"
+            })
+    void 공백과_하이픈을_떼고_대문자로_바꿔_같은_해시로_읽는다(String code) {
+        assertThat(verifier.hash(code)).isEqualTo(verifier.hash("23456789ABCDEFGH"));
     }
 
     @ParameterizedTest
@@ -37,9 +45,9 @@ class HostCodeVerifierTest {
                 " ",
                 "23456789ABCDEFG",
                 "23456789ABCDEFGHJ",
-                "23456789abcdefgh",
                 "23456789ABCDEFGI",
                 "23456789ABCDEFGO",
+                "23456789abcdefgi",
                 "03456789ABCDEFGH",
                 "13456789ABCDEFGH",
                 "23456789 ABCDEFG",
