@@ -3,6 +3,7 @@ package com.swyp.invite.global.security;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.swyp.invite.TestcontainersConfiguration;
+import com.swyp.invite.event.repository.EventRepository;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.net.URI;
@@ -10,6 +11,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
+import java.time.OffsetDateTime;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -126,6 +128,58 @@ class SecurityServerTest {
                 BodyHandlers.ofString());
 
         assertThat(response.statusCode()).isEqualTo(204);
+    }
+
+    @Test
+    void 서버가_모르는_세션_쿠키로_이벤트를_만들면_401을_주고_그_쿠키를_지운다() throws Exception {
+        EventRepository events = context.getBean(EventRepository.class);
+        long before = events.count();
+        String token = cookieValue(get("/api/v1/invitations/session"), "XSRF-TOKEN");
+
+        HttpResponse<String> response = createEvent(token, "JSESSIONID=unknown");
+
+        assertThat(response.statusCode()).isEqualTo(401);
+        assertThat(response.body()).contains("\"code\":\"UNAUTHENTICATED\"");
+        assertThat(response.headers().allValues("set-cookie"))
+                .filteredOn(cookie -> cookie.startsWith("JSESSIONID=;"))
+                .singleElement()
+                .satisfies(cookie -> assertThat(cookie).contains("Path=/", "1970"));
+        assertThat(events.count()).isEqualTo(before);
+    }
+
+    @Test
+    void 서버가_아는_로그인_전_세션의_쿠키로는_라이트_호스트의_이벤트를_만든다() throws Exception {
+        EventRepository events = context.getBean(EventRepository.class);
+        HttpResponse<String> first = get("/api/v1/invitations/session");
+
+        HttpResponse<String> response =
+                createEvent(cookieValue(first, "XSRF-TOKEN"), "JSESSIONID=" + cookieValue(first, "JSESSIONID"));
+
+        assertThat(response.statusCode()).isEqualTo(201);
+        assertThat(response.body()).contains("\"hostCode\":\"");
+        events.deleteAll();
+    }
+
+    private HttpResponse<String> createEvent(String token, String sessionCookie)
+            throws IOException, InterruptedException {
+        String body = "{\"eventType\":\"BIRTHDAY\",\"title\":\"생일 파티\",\"eventAt\":\""
+                + OffsetDateTime.now().plusDays(30) + "\",\"place\":\"우리 집\"}";
+        return http.send(
+                request("/api/v1/events")
+                        .POST(HttpRequest.BodyPublishers.ofString(body))
+                        .header("Content-Type", "application/json")
+                        .header("Cookie", "XSRF-TOKEN=" + token + "; " + sessionCookie)
+                        .header("X-XSRF-TOKEN", token)
+                        .build(),
+                BodyHandlers.ofString());
+    }
+
+    private String cookieValue(HttpResponse<String> response, String name) {
+        return response.headers().allValues("set-cookie").stream()
+                .filter(cookie -> cookie.startsWith(name + "="))
+                .map(cookie -> cookie.substring(name.length() + 1, cookie.indexOf(';')))
+                .findFirst()
+                .orElseThrow();
     }
 
     private HttpResponse<String> get(String path, String... headers) throws IOException, InterruptedException {

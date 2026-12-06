@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.Locale;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 
@@ -17,7 +18,7 @@ public class HostCodeVerifier {
         if (rawCode == null) {
             throw new ApiException(ErrorCode.HOST_CODE_INVALID);
         }
-        String code = rawCode.strip();
+        String code = rawCode.strip().replaceAll("[\\s-]", "").toUpperCase(Locale.ROOT);
         if (!FORMAT.matcher(code).matches()) {
             throw new ApiException(ErrorCode.HOST_CODE_INVALID);
         }

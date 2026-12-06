@@ -175,7 +175,7 @@ class ReminderControllerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"23456789abcdefgh", "23456789ABCDEFGI", "23456789ABCDEFG", "23456789 ABCDEFG", " "})
+    @ValueSource(strings = {"23456789ABCDEFGI", "23456789ABCDEFG", "23456789 ABCDEFG", " "})
     void 잘못된_관리_코드_형식을_거절한다(String code) throws Exception {
         mvc.perform(get(LIGHT).header("X-Host-Code", code))
                 .andExpect(status().isUnauthorized())
