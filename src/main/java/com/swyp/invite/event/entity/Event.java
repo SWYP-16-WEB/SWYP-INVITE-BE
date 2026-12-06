@@ -74,6 +74,10 @@ public class Event {
 
     private LocalDateTime editedAt;
 
+    public void clearSettlementInfo() {
+        settlementInfo = null;
+    }
+
     @Builder
     private Event(
             User hostUser,
