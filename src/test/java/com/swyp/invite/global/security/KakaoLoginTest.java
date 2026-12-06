@@ -60,7 +60,7 @@ class KakaoLoginTest {
     private static final int TEN_MINUTES = 10 * 60;
     private static final int FOURTEEN_DAYS = 14 * 24 * 60 * 60;
     private static final String SUCCESS_URL = "https://front.example.com/login/callback";
-    private static final String FAILURE_URL = "https://front.example.com/login/failed?error=KAKAO_AUTH_FAILED";
+    private static final String FAILURE_URL = "https://front.example.com/login?error=KAKAO_AUTH_FAILED";
 
     private static final String TOKEN_JSON =
             "{\"access_token\":\"fake-access-token\",\"token_type\":\"bearer\",\"expires_in\":43199}";

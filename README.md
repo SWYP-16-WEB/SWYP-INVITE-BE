@@ -53,7 +53,7 @@ docker compose --profile app down
 
 ## 카카오 로그인
 
-로그인은 브라우저를 `GET /api/v1/auth/login/kakao`로 보내면 시작된다. 끝나면 서버가 프론트엔드의 `/login/callback`으로, 실패하면 `/login/failed?error=KAKAO_AUTH_FAILED`로 보낸다.
+로그인은 브라우저를 `GET /api/v1/auth/login/kakao`로 보내면 시작된다. 끝나면 서버가 프론트엔드의 `/login/callback`으로, 실패하면 `/login?error=KAKAO_AUTH_FAILED`로 보낸다.
 
 카카오 키가 없어도 서버는 뜬다. 카카오 로그인만 실패한다.
 
@@ -72,7 +72,7 @@ FRONTEND_URL=http://localhost:8080
 - Client Secret을 켠다.
 - 돌아올 주소(Redirect URI)에 `{FRONTEND_URL}/api/v1/auth/callback/kakao`를 등록한다. 주소마다 따로 등록한다.
 
-프론트엔드 없이 볼 때는 `FRONTEND_URL`을 서버 주소(`http://localhost:8080`)로 두고 브라우저에서 `http://localhost:8080/api/v1/auth/login/kakao`를 연다. 로그인이 끝나면 `/login/callback`으로 이동하고 404 응답이 보인다(그 화면은 프론트엔드의 것이다). 세션 쿠키는 내려와 있다.
+프론트엔드 없이 볼 때는 `FRONTEND_URL`을 서버 주소(`http://localhost:8080`)로 두고 브라우저에서 `http://localhost:8080/api/v1/auth/login/kakao`를 연다. 로그인이 끝나면 `/login/callback`으로 이동하고 404 응답이 보인다(그 화면은 프론트엔드의 것이다). 세션 쿠키는 내려와 있다. 실패하면 `/login?error=KAKAO_AUTH_FAILED`로 이동하고 401 응답이 보인다.
 
 프론트엔드와 함께 볼 때는 `FRONTEND_URL`을 프론트엔드 주소로 둔다. 비워 두면 `http://localhost:3000`이다.
 

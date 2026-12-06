@@ -33,7 +33,7 @@ app:
   login:
     frontend-url: ${FRONTEND_URL:}
     success-path: /login/callback
-    failure-path: /login/failed
+    failure-path: /login
     kakao:
       client-id: ${KAKAO_CLIENT_ID:}
       client-secret: ${KAKAO_CLIENT_SECRET:}
