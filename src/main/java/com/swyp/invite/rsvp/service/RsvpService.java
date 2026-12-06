@@ -55,18 +55,21 @@ public class RsvpService {
         if (status.expired()) {
             throw new ApiException(ErrorCode.EVENT_EXPIRED);
         }
-        List<Rsvp> rsvps = rsvpRepository.findAllByEventIdOrderByCreatedAtDescIdDesc(eventId);
+        return summary(event);
+    }
+
+    public RsvpSummaryResponse summary(Event event) {
+        List<Rsvp> rsvps = rsvpRepository.findAllByEventIdOrderByCreatedAtDescIdDesc(event.getId());
         long attendingCount = rsvps.stream()
                 .filter(rsvp -> rsvp.getAttendance() == Attendance.ATTENDING)
                 .count();
         long declinedCount = rsvps.stream()
                 .filter(rsvp -> rsvp.getAttendance() == Attendance.DECLINED)
                 .count();
-        List<RsvpResponse> responses = rsvps.stream()
-                .map(rsvp -> RsvpResponse.from(rsvp, status.expired()))
-                .toList();
+        List<RsvpResponse> responses =
+                rsvps.stream().map(rsvp -> RsvpResponse.from(rsvp, false)).toList();
         ReminderSummaryStatus reminderStatus = reminderRepository
-                .findByEventId(eventId)
+                .findByEventId(event.getId())
                 .map(reminder -> ReminderSummaryStatus.from(reminder.getStatus()))
                 .orElse(ReminderSummaryStatus.NONE);
         return new RsvpSummaryResponse(
