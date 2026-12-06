@@ -71,6 +71,7 @@ class RsvpControllerTest {
                 .title("생일 파티")
                 .place("우리 집")
                 .build();
+        ReflectionTestUtils.setField(event, "id", 15L);
         given(clock.instant()).willReturn(Instant.parse("2027-01-17T03:00:00Z"));
     }
 
