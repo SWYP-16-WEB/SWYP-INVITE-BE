@@ -9,9 +9,17 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+  task:
+    scheduling:
+      pool:
+        size: 3
 
 app:
   event:
+    retention-delete:
+      enabled: ${EVENT_RETENTION_DELETE_ENABLED:false}
+      bucket: ${S3_BUCKET:}
+      region: ${AWS_REGION:ap-northeast-2}
     expiry-cleanup:
       enabled: ${EVENT_EXPIRY_CLEANUP_ENABLED:false}
   reminder:

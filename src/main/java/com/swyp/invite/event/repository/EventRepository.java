@@ -18,6 +18,16 @@ public interface EventRepository extends JpaRepository<Event, Long> {
 
     Optional<Event> findByHostCodeHash(String hostCodeHash);
 
+    boolean existsByPhotoUrlAndIdNot(String photoUrl, Long id);
+
+    @Query(value = """
+            select e.id from events e
+            where date_add(e.event_at, interval 1 year) <= :now and e.id > :afterId
+            order by e.id
+            """, nativeQuery = true)
+    List<Long> findRetentionEndedIds(
+            @Param("now") LocalDateTime now, @Param("afterId") Long afterId, Pageable pageable);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select e from Event e where e.id = :eventId")
     Optional<Event> findByIdForUpdate(@Param("eventId") Long eventId);
