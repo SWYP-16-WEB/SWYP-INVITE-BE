@@ -4,6 +4,7 @@ CREATE TABLE users (
     nickname VARCHAR(30) NOT NULL,
     email VARCHAR(512) NULL,
     settlement_info VARCHAR(512) NULL,
+    profile_image_url VARCHAR(500) NULL,
     created_at DATETIME NOT NULL,
     PRIMARY KEY (id),
     CONSTRAINT uk_users_kakao_id UNIQUE (kakao_id)

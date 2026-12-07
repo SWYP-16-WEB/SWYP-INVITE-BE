@@ -53,12 +53,14 @@ class UserControllerTest {
 
     @Test
     void 조회는_로그인한_회원의_세_값을_주고_없는_값도_null로_싣는다() throws Exception {
-        given(userService.getProfile(7L)).willReturn(new UserProfileResponse("모임장", null, null));
+        given(userService.getProfile(7L)).willReturn(new UserProfileResponse("모임장", null, null, null));
 
         mvc.perform(get("/api/v1/users/me").with(loginAs(7L)))
                 .andExpect(status().isOk())
                 .andExpect(content()
-                        .json("{\"nickname\":\"모임장\",\"email\":null,\"settlementInfo\":null}", JsonCompareMode.STRICT));
+                        .json(
+                                "{\"nickname\":\"모임장\",\"email\":null,\"settlementInfo\":null,\"profileImageUrl\":null}",
+                                JsonCompareMode.STRICT));
     }
 
     @Test
@@ -77,7 +79,8 @@ class UserControllerTest {
         UserProfileUpdateRequest cleaned =
                 new UserProfileUpdateRequest("새 이름", "user1@example.com", "가짜은행 000-000-000000");
         given(userService.updateProfile(7L, cleaned))
-                .willReturn(new UserProfileResponse("새 이름", "user1@example.com", "가짜은행 000-000-000000"));
+                .willReturn(new UserProfileResponse(
+                        "새 이름", "user1@example.com", "가짜은행 000-000-000000", "https://k.kakaocdn.net/me.jpg"));
 
         mvc.perform(update("{\"nickname\":\"  새 이름 \",\"email\":\" user1@example.com\","
                                 + "\"settlementInfo\":\"가짜은행 000-000-000000  \"}")

@@ -42,6 +42,8 @@ public class KakaoLoginConfig {
 
     private static final int PRE_LOGIN_SESSION_SECONDS = 600;
 
+    private static final int PROFILE_IMAGE_URL_MAX_LENGTH = 500;
+
     private final LoginProperties properties;
 
     private final UserRegistrationService userRegistrationService;
@@ -55,7 +57,7 @@ public class KakaoLoginConfig {
                 .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_POST)
                 .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
                 .redirectUri(properties.redirectUri())
-                .scope("profile_nickname")
+                .scope("profile_nickname", "profile_image")
                 .authorizationUri(kakao.authorizationUri())
                 .tokenUri(kakao.tokenUri())
                 .userInfoUri(kakao.userInfoUri())
@@ -94,11 +96,23 @@ public class KakaoLoginConfig {
 
     private LoginUser loginUser(OAuth2User kakaoUser) {
         try {
-            return new LoginUser(userRegistrationService.findOrRegister(kakaoUser.getName(), nickname(kakaoUser)));
+            return new LoginUser(userRegistrationService.findOrRegister(
+                    kakaoUser.getName(), nickname(kakaoUser), profileImageUrl(kakaoUser)));
         } catch (RuntimeException e) {
             throw new OAuth2AuthenticationException(
                     new OAuth2Error("member_registration_failed"), e.getClass().getName());
         }
+    }
+
+    private String profileImageUrl(OAuth2User kakaoUser) {
+        return kakaoUser.getAttribute("kakao_account") instanceof Map<?, ?> account
+                        && account.get("profile") instanceof Map<?, ?> profile
+                        && !Boolean.TRUE.equals(profile.get("is_default_image"))
+                        && profile.get("profile_image_url") instanceof String url
+                        && url.startsWith("https://")
+                        && url.length() <= PROFILE_IMAGE_URL_MAX_LENGTH
+                ? url
+                : null;
     }
 
     private String nickname(OAuth2User kakaoUser) {

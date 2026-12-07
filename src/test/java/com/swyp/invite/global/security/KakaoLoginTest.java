@@ -1,6 +1,7 @@
 package com.swyp.invite.global.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -70,6 +71,7 @@ class KakaoLoginTest {
     private static volatile int tokenStatus;
     private static volatile String userJson;
     private static volatile String tokenRequestBody;
+    private static volatile String userInfoQuery;
     private static final HttpServer KAKAO = startFakeKakao();
 
     @Autowired
@@ -88,7 +90,7 @@ class KakaoLoginTest {
     static void kakao(DynamicPropertyRegistry registry) {
         String kakao = "http://localhost:" + KAKAO.getAddress().getPort();
         registry.add("app.login.kakao.token-uri", () -> kakao + "/oauth/token");
-        registry.add("app.login.kakao.user-info-uri", () -> kakao + "/v2/user/me");
+        registry.add("app.login.kakao.user-info-uri", () -> kakao + "/v2/user/me?secure_resource=true");
         registry.add("app.login.kakao.client-id", () -> "test-client-id");
         registry.add("app.login.kakao.client-secret", () -> "test-client-secret");
         registry.add("app.login.frontend-url", () -> "https://front.example.com");
@@ -111,7 +113,7 @@ class KakaoLoginTest {
         assertThat(decode(query.getFirst("client_id"))).isEqualTo("test-client-id");
         assertThat(decode(query.getFirst("redirect_uri")))
                 .isEqualTo("https://front.example.com/api/v1/auth/callback/kakao");
-        assertThat(decode(query.getFirst("scope"))).isEqualTo("profile_nickname");
+        assertThat(decode(query.getFirst("scope"))).isEqualTo("profile_nickname profile_image");
         assertThat(query.getFirst("response_type")).isEqualTo("code");
         assertThat(query.getFirst("state")).isNotBlank();
         assertThat(query.getFirst("code_challenge")).isNotBlank();
@@ -164,6 +166,33 @@ class KakaoLoginTest {
         mvc.perform(get("/api/v1/kakao-login-test/me").session(session))
                 .andExpect(status().isOk())
                 .andExpect(content().string(String.valueOf(userId)));
+    }
+
+    @Test
+    void 프로필_사진은_https_주소로_달라고_요청해_저장하고_다시_로그인하면_갱신한다() throws Exception {
+        userJson = userWithImage("https://k.kakaocdn.net/first.jpg", false);
+        login(new MockHttpSession()).andExpect(redirectedUrl(SUCCESS_URL));
+        assertThat(userInfoQuery).isEqualTo("secure_resource=true");
+        assertThat(profileImage()).isEqualTo("https://k.kakaocdn.net/first.jpg");
+
+        userJson = userWithImage("https://k.kakaocdn.net/second.jpg", false);
+        login(new MockHttpSession()).andExpect(redirectedUrl(SUCCESS_URL));
+        assertThat(profileImage()).isEqualTo("https://k.kakaocdn.net/second.jpg");
+
+        userJson = user(1001, "모임장");
+        login(new MockHttpSession()).andExpect(redirectedUrl(SUCCESS_URL));
+        assertThat(profileImage()).isNull();
+    }
+
+    @Test
+    void 카카오_기본_사진과_http_주소는_저장하지_않는다() throws Exception {
+        userJson = userWithImage("https://k.kakaocdn.net/default.jpg", true);
+        login(new MockHttpSession()).andExpect(redirectedUrl(SUCCESS_URL));
+        assertThat(profileImage()).isNull();
+
+        userJson = userWithImage("http://k.kakaocdn.net/plain.jpg", false);
+        login(new MockHttpSession()).andExpect(redirectedUrl(SUCCESS_URL));
+        assertThat(profileImage()).isNull();
     }
 
     @Test
@@ -242,7 +271,7 @@ class KakaoLoginTest {
     void 회원을_만들다_난_오류의_내용은_로그에_남기지_않는다(CapturedOutput output) throws Exception {
         doThrow(new DataIntegrityViolationException("Duplicate entry '1001' for key 'users.uk_users_kakao_id'"))
                 .when(registration)
-                .findOrRegister(anyString(), anyString());
+                .findOrRegister(anyString(), anyString(), any());
 
         login(new MockHttpSession()).andExpect(redirectedUrl(FAILURE_URL));
 
@@ -323,6 +352,18 @@ class KakaoLoginTest {
         return URLDecoder.decode(value, StandardCharsets.UTF_8);
     }
 
+    private Object profileImage() {
+        em.flush();
+        em.clear();
+        return em.createNativeQuery("select profile_image_url from users where kakao_id = '1001'")
+                .getSingleResult();
+    }
+
+    private static String userWithImage(String url, boolean isDefault) {
+        return "{\"id\":1001,\"kakao_account\":{\"profile\":{\"nickname\":\"모임장\",\"profile_image_url\":\"" + url
+                + "\",\"is_default_image\":" + isDefault + "}}}";
+    }
+
     private static String user(long id, String nickname) {
         return "{\"id\":" + id + ",\"kakao_account\":{\"profile\":{\"nickname\":\"" + nickname + "\"}}}";
     }
@@ -334,7 +375,10 @@ class KakaoLoginTest {
                 tokenRequestBody = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
                 respond(exchange, tokenStatus, tokenStatus == 200 ? TOKEN_JSON : TOKEN_ERROR_JSON);
             });
-            server.createContext("/v2/user/me", exchange -> respond(exchange, 200, userJson));
+            server.createContext("/v2/user/me", exchange -> {
+                userInfoQuery = exchange.getRequestURI().getQuery();
+                respond(exchange, 200, userJson);
+            });
             server.start();
             return server;
         } catch (IOException e) {
