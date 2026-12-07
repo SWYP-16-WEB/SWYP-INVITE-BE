@@ -25,7 +25,8 @@ public enum ErrorCode {
     FILE_TOO_LARGE(413, "파일이 너무 큽니다"),
     UNSUPPORTED_FILE_TYPE(415, "지원하지 않는 파일 형식입니다"),
     TOO_MANY_ATTEMPTS(429, "시도가 너무 많습니다. 잠시 뒤 다시 시도해 주세요"),
-    AI_GENERATION_FAILED(502, "AI 체크리스트 생성에 실패했습니다");
+    AI_GENERATION_FAILED(502, "AI 체크리스트 생성에 실패했습니다"),
+    WITHDRAWAL_FAILED(502, "탈퇴를 끝내지 못했습니다. 잠시 뒤 다시 시도해 주세요");
 
     private final int status;
 

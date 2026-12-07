@@ -16,6 +16,9 @@ public interface EventRepository extends JpaRepository<Event, Long> {
 
     Optional<Event> findByShareCode(String shareCode);
 
+    @Query("select e.photoUrl from Event e where e.hostUser.id = :userId and e.photoUrl is not null")
+    List<String> findPhotoUrlsByHostUserId(@Param("userId") Long userId);
+
     Optional<Event> findByHostCodeHash(String hostCodeHash);
 
     boolean existsByPhotoUrl(String photoUrl);
