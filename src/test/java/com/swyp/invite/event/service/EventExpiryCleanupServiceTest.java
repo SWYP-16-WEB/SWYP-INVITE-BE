@@ -105,7 +105,7 @@ class EventExpiryCleanupServiceTest {
             for (Long id : List.of(memberId, lightId)) {
                 Event event = events.findById(id).orElseThrow();
                 assertThat(event.getSettlementInfo()).isNull();
-                assertThat(event.getPhotoUrl()).isEqualTo("https://example.com/invitations/photo.jpg");
+                assertThat(event.getPhotoUrl()).startsWith("https://example.com/invitations/");
                 assertThat(event.getFee()).isEqualTo(1000);
                 assertThat(event.getEditedAt()).isNull();
                 List<Rsvp> responses = rsvps.findAllByEventIdOrderByCreatedAtDescIdDesc(id);
@@ -266,7 +266,7 @@ class EventExpiryCleanupServiceTest {
                 .place("장소")
                 .eventAt(EVENT_AT)
                 .settlementInfo("이벤트 계좌")
-                .photoUrl("https://example.com/invitations/photo.jpg")
+                .photoUrl("https://example.com/invitations/" + UUID.randomUUID() + ".jpg")
                 .fee(1000);
     }
 

@@ -261,10 +261,26 @@ class EventControllerTest {
     }
 
     @Test
-    void 요청에_photoKey가_있어도_무시하고_만든다() throws Exception {
-        mvc.perform(create(body("photoKey", "\"events/sample.png\""))).andExpect(status().isCreated());
+    void photoKey를_다듬어_서비스에_넘긴다() throws Exception {
+        mvc.perform(create(body("photoKey", "\" invitations/sample.png \""))).andExpect(status().isCreated());
 
-        verify(eventService).create(isNull(), any());
+        ArgumentCaptor<EventCreateRequest> captor = ArgumentCaptor.forClass(EventCreateRequest.class);
+        verify(eventService).create(isNull(), captor.capture());
+        assertThat(captor.getValue().photoKey()).isEqualTo("invitations/sample.png");
+    }
+
+    @Test
+    void 서비스가_항목을_짚어_던진_오류는_errors에_그_항목을_싣는다() throws Exception {
+        given(eventService.create(isNull(), any()))
+                .willThrow(new ApiException(ErrorCode.VALIDATION_FAILED, "photoKey", "사진을 다시 올려 주세요"));
+
+        mvc.perform(create(body("photoKey", "\"invitations/sample.png\"")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.message").value("입력값이 올바르지 않습니다"))
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].field").value("photoKey"))
+                .andExpect(jsonPath("$.errors[0].message").value("사진을 다시 올려 주세요"));
     }
 
     @Test

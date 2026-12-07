@@ -36,6 +36,8 @@ public record EventCreateRequest(
 
         @Size(max = 40, message = "정산정보는 40자 이하로 입력해 주세요") String settlementInfo,
 
+        String photoKey,
+
         @Size(max = 50, message = "체크리스트는 50개까지 담을 수 있습니다")
         List<@NotNull(message = "체크리스트 항목이 비어 있습니다") @Valid EventChecklistItemRequest> checklistItems,
 
@@ -46,5 +48,6 @@ public record EventCreateRequest(
         title = Texts.clean(title);
         place = Texts.clean(place);
         settlementInfo = Texts.clean(settlementInfo);
+        photoKey = Texts.clean(photoKey);
     }
 }
