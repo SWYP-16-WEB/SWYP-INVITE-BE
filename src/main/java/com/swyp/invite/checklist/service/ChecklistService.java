@@ -18,13 +18,14 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class ChecklistService {
+    private static final int MAX_ITEMS = 50;
     private final EventRepository eventRepository;
     private final ChecklistItemRepository itemRepository;
     private final EventTimePolicy timePolicy;
 
     @Transactional(readOnly = true)
     public ChecklistResponse getChecklist(Long eventId, Long userId) {
-        Event event = requireOwnedEvent(eventId, userId);
+        Event event = requireOwnedEvent(eventId, userId, false);
         if (timePolicy.evaluate(event).retentionEnded()) {
             throw new ApiException(ErrorCode.EVENT_NOT_FOUND);
         }
@@ -36,6 +37,9 @@ public class ChecklistService {
     @Transactional
     public ChecklistItemResponse addItem(Long eventId, Long userId, ChecklistItemWriteRequest request) {
         Event event = requireEditableEvent(eventId, userId);
+        if (itemRepository.countByEventId(eventId) >= MAX_ITEMS) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED);
+        }
         ChecklistItem item =
                 itemRepository.save(new ChecklistItem(event, request.content(), request.memo(), request.purchaseUrl()));
         return ChecklistItemResponse.from(item);
@@ -63,8 +67,9 @@ public class ChecklistService {
         itemRepository.delete(requireItem(eventId, itemId));
     }
 
-    private Event requireOwnedEvent(Long eventId, Long userId) {
-        Event event = eventRepository.findById(eventId).orElseThrow(() -> new ApiException(ErrorCode.EVENT_NOT_FOUND));
+    private Event requireOwnedEvent(Long eventId, Long userId, boolean forUpdate) {
+        Event event = (forUpdate ? eventRepository.findByIdForUpdate(eventId) : eventRepository.findById(eventId))
+                .orElseThrow(() -> new ApiException(ErrorCode.EVENT_NOT_FOUND));
         if (event.getHostUser() == null || !event.getHostUser().getId().equals(userId)) {
             throw new ApiException(ErrorCode.FORBIDDEN);
         }
@@ -72,7 +77,7 @@ public class ChecklistService {
     }
 
     private Event requireEditableEvent(Long eventId, Long userId) {
-        Event event = requireOwnedEvent(eventId, userId);
+        Event event = requireOwnedEvent(eventId, userId, true);
         EventTimePolicy.Status status = timePolicy.evaluate(event);
         if (status.retentionEnded()) {
             throw new ApiException(ErrorCode.EVENT_NOT_FOUND);
