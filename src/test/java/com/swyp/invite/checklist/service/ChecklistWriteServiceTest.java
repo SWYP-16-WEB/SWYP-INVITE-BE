@@ -19,6 +19,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
@@ -66,6 +67,67 @@ class ChecklistWriteServiceTest extends EntityTestSupport {
         assertThat(service.getChecklist(event.getId(), host.getId()).items())
                 .extracting(ChecklistItemResponse::itemId)
                 .containsExactly(item.getId(), added.itemId());
+    }
+
+    @Test
+    void 다른_모임_항목은_세지_않고_49개에서_50개까지_추가한다() {
+        fillItems(49, false);
+        Event other = persist(
+                memberEvent(host, "other-limit").eventAt(event.getEventAt()).build());
+        for (int i = 0; i < 50; i++) {
+            persist(new ChecklistItem(other, "다른 항목", null, null));
+        }
+        em.flush();
+        em.clear();
+
+        service.addItem(event.getId(), host.getId(), new ChecklistItemWriteRequest("마지막 항목", null, null));
+        em.flush();
+
+        assertThat(service.getChecklist(event.getId(), host.getId()).items()).hasSize(50);
+        assertThat(service.getChecklist(other.getId(), host.getId()).items()).hasSize(50);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {50, 51})
+    void 이미_50개_이상이면_추가하지_않는다(int total) {
+        fillItems(total, false);
+        em.flush();
+        em.clear();
+
+        expectError(Action.ADD, event.getId(), item.getId(), host.getId(), ErrorCode.VALIDATION_FAILED);
+        assertThat(service.getChecklist(event.getId(), host.getId()).items()).hasSize(total);
+    }
+
+    @Test
+    void 완료한_항목도_상한에_포함한다() {
+        item.changeDone(true);
+        fillItems(50, true);
+        em.flush();
+        em.clear();
+
+        expectError(Action.ADD, event.getId(), item.getId(), host.getId(), ErrorCode.VALIDATION_FAILED);
+        assertThat(service.getChecklist(event.getId(), host.getId()).items()).hasSize(50);
+    }
+
+    @Test
+    void 상한이어도_수정과_완료_체크를_허용하고_삭제하면_다시_추가한다() {
+        fillItems(50, false);
+        em.flush();
+        em.clear();
+        service.updateItem(
+                event.getId(), item.getId(), host.getId(), new ChecklistItemWriteRequest("수정 항목", null, null));
+        service.changeDone(event.getId(), item.getId(), host.getId(), true);
+        assertThat(service.getChecklist(event.getId(), host.getId()).items())
+                .filteredOn(response -> response.itemId().equals(item.getId()))
+                .allSatisfy(response -> {
+                    assertThat(response.content()).isEqualTo("수정 항목");
+                    assertThat(response.isDone()).isTrue();
+                });
+
+        service.deleteItem(event.getId(), item.getId(), host.getId());
+        assertThat(service.getChecklist(event.getId(), host.getId()).items()).hasSize(49);
+        service.addItem(event.getId(), host.getId(), new ChecklistItemWriteRequest("재추가 항목", null, null));
+        assertThat(service.getChecklist(event.getId(), host.getId()).items()).hasSize(50);
     }
 
     @Test
@@ -173,6 +235,14 @@ class ChecklistWriteServiceTest extends EntityTestSupport {
         expectError(action, event.getId(), otherItem.getId(), host.getId(), ErrorCode.CHECKLIST_ITEM_NOT_FOUND);
         assertThat(otherItem.getContent()).isEqualTo("다른 항목");
         assertUnchanged();
+    }
+
+    private void fillItems(int total, boolean done) {
+        for (int i = 1; i < total; i++) {
+            ChecklistItem added = new ChecklistItem(event, "항목 " + i, null, null);
+            added.changeDone(done);
+            persist(added);
+        }
     }
 
     private void invoke(Action action, Long eventId, Long itemId, Long userId) {

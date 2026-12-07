@@ -3,6 +3,8 @@ package com.swyp.invite.checklist.controller;
 import static com.swyp.invite.global.security.LoginTestSupport.loginAs;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
@@ -64,12 +66,13 @@ class ChecklistWriteControllerTest {
         item = new ChecklistItem(event, "케이크 주문", "초 3개", "https://example.com/cake");
         ReflectionTestUtils.setField(item, "id", 31L);
         given(clock.instant()).willReturn(Instant.parse("2027-01-16T14:59:59Z"));
-        given(eventRepository.findById(12L)).willReturn(Optional.of(event));
+        given(eventRepository.findByIdForUpdate(12L)).willReturn(Optional.of(event));
         given(itemRepository.findByIdAndEventId(31L, 12L)).willReturn(Optional.of(item));
     }
 
     @Test
     void 추가는_공백을_정리하고_미완료_항목을_201로_반환한다() throws Exception {
+        given(itemRepository.countByEventId(12L)).willReturn(49L);
         given(itemRepository.save(any(ChecklistItem.class))).willAnswer(invocation -> {
             ChecklistItem created = invocation.getArgument(0);
             ReflectionTestUtils.setField(created, "id", 32L);
@@ -86,6 +89,23 @@ class ChecklistWriteControllerTest {
                 .andExpect(content().json("""
                     {"itemId":32,"content":"케이크 주문","memo":null,"purchaseUrl":null,"isDone":false}
                     """, JsonCompareMode.STRICT));
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {50, 51})
+    void 모임의_항목이_50개_이상이면_추가를_400으로_거절한다(long count) throws Exception {
+        given(itemRepository.countByEventId(12L)).willReturn(count);
+
+        mvc.perform(request(HttpMethod.POST, path("POST"))
+                        .with(loginAs(7L))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body("POST")))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().json("""
+                        {"code":"VALIDATION_FAILED","message":"입력값이 올바르지 않습니다","errors":[]}
+                        """, JsonCompareMode.STRICT));
+        verify(itemRepository, never()).save(any(ChecklistItem.class));
     }
 
     @Test
