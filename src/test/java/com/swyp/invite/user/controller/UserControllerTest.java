@@ -1,14 +1,18 @@
 package com.swyp.invite.user.controller;
 
 import static com.swyp.invite.global.security.LoginTestSupport.loginAs;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -18,6 +22,7 @@ import com.swyp.invite.global.security.SecurityConfig;
 import com.swyp.invite.user.dto.UserProfileResponse;
 import com.swyp.invite.user.dto.UserProfileUpdateRequest;
 import com.swyp.invite.user.service.UserService;
+import com.swyp.invite.user.service.UserWithdrawalService;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -27,6 +32,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
@@ -41,6 +47,9 @@ class UserControllerTest {
 
     @MockitoBean
     private UserService userService;
+
+    @MockitoBean
+    private UserWithdrawalService userWithdrawalService;
 
     @Test
     void 조회는_로그인한_회원의_세_값을_주고_없는_값도_null로_싣는다() throws Exception {
@@ -143,6 +152,50 @@ class UserControllerTest {
         mvc.perform(get("/api/v1/users/me").with(loginAs(7L)))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
+    }
+
+    @Test
+    void 탈퇴하면_204를_주고_세션과_세션_쿠키를_지운다() throws Exception {
+        MockHttpSession session = new MockHttpSession();
+
+        mvc.perform(delete("/api/v1/users/me")
+                        .session(session)
+                        .with(loginAs(7L))
+                        .with(csrf()))
+                .andExpect(status().isNoContent())
+                .andExpect(cookie().maxAge("JSESSIONID", 0))
+                .andExpect(cookie().path("JSESSIONID", "/"));
+
+        verify(userWithdrawalService).withdraw(7L);
+        assertThat(session.isInvalid()).isTrue();
+    }
+
+    @Test
+    void 탈퇴를_끝내지_못하면_502이고_세션은_그대로다() throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        doThrow(new ApiException(ErrorCode.WITHDRAWAL_FAILED))
+                .when(userWithdrawalService)
+                .withdraw(7L);
+
+        mvc.perform(delete("/api/v1/users/me")
+                        .session(session)
+                        .with(loginAs(7L))
+                        .with(csrf()))
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.code").value("WITHDRAWAL_FAILED"));
+
+        assertThat(session.isInvalid()).isFalse();
+    }
+
+    @Test
+    void 탈퇴는_CSRF_토큰이_필요하고_로그인하지_않으면_401이다() throws Exception {
+        mvc.perform(delete("/api/v1/users/me").with(loginAs(7L)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("CSRF_TOKEN_INVALID"));
+        mvc.perform(delete("/api/v1/users/me").with(csrf()))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+        verifyNoInteractions(userWithdrawalService);
     }
 
     private MockHttpServletRequestBuilder update(String body) {
