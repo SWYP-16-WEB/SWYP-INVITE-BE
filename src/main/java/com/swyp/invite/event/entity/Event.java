@@ -74,6 +74,25 @@ public class Event {
 
     private LocalDateTime editedAt;
 
+    public void update(
+            String title,
+            LocalDateTime eventAt,
+            String place,
+            LocalDate rsvpDeadline,
+            Integer fee,
+            String settlementInfo,
+            String photoUrl,
+            LocalDateTime editedAt) {
+        this.title = title;
+        this.eventAt = eventAt;
+        this.place = place;
+        this.rsvpDeadline = rsvpDeadline;
+        this.fee = fee;
+        this.settlementInfo = settlementInfo;
+        this.photoUrl = photoUrl;
+        this.editedAt = editedAt;
+    }
+
     public void clearSettlementInfo() {
         settlementInfo = null;
     }
