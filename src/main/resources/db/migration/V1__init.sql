@@ -26,6 +26,7 @@ CREATE TABLE events (
     created_at DATETIME NOT NULL,
     updated_at DATETIME NOT NULL,
     edited_at DATETIME NULL,
+    checklist_generation_count INT NOT NULL DEFAULT 0,
     PRIMARY KEY (id),
     CONSTRAINT uk_events_host_code_hash UNIQUE (host_code_hash),
     CONSTRAINT uk_events_share_code UNIQUE (share_code),

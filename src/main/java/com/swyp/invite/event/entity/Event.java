@@ -74,6 +74,8 @@ public class Event {
 
     private LocalDateTime editedAt;
 
+    private int checklistGenerationCount;
+
     public void update(
             String title,
             LocalDateTime eventAt,
@@ -91,6 +93,10 @@ public class Event {
         this.settlementInfo = settlementInfo;
         this.photoUrl = photoUrl;
         this.editedAt = editedAt;
+    }
+
+    public void recordChecklistGeneration() {
+        checklistGenerationCount++;
     }
 
     public void clearSettlementInfo() {

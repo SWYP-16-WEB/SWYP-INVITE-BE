@@ -13,7 +13,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.swyp.invite.checklist.dto.ChecklistGenerateRequest;
 import com.swyp.invite.checklist.dto.ChecklistGenerateResponse;
+import com.swyp.invite.checklist.dto.ChecklistItemResponse;
+import com.swyp.invite.checklist.dto.ChecklistResponse;
 import com.swyp.invite.checklist.service.ChecklistGenerationService;
+import com.swyp.invite.checklist.service.EventChecklistGenerationService;
 import com.swyp.invite.event.entity.EventType;
 import com.swyp.invite.global.error.ApiException;
 import com.swyp.invite.global.error.ErrorCode;
@@ -45,6 +48,9 @@ class ChecklistGenerationControllerTest {
 
     @MockitoBean
     private ChecklistGenerationService service;
+
+    @MockitoBean
+    private EventChecklistGenerationService eventService;
 
     @Test
     void 로그인한_회원의_요청을_다듬어_넘기고_항목을_content로_준다() throws Exception {
@@ -117,6 +123,63 @@ class ChecklistGenerationControllerTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("CSRF_TOKEN_INVALID"));
         verifyNoInteractions(service);
+    }
+
+    @Test
+    void 만든_뒤의_생성은_새로_만들면_201이고_저장된_목록을_돌려주면_200이다() throws Exception {
+        ChecklistResponse checklist =
+                new ChecklistResponse(List.of(new ChecklistItemResponse(31L, "생일 케이크 및 초", null, null, false)));
+        given(eventService.generateForEvent(15L, 7L))
+                .willReturn(new EventChecklistGenerationService.Saved(true, checklist));
+        given(eventService.generateForEvent(16L, 7L))
+                .willReturn(new EventChecklistGenerationService.Saved(false, new ChecklistResponse(List.of())));
+
+        mvc.perform(post("/api/v1/events/15/checklist/generate")
+                        .with(loginAs(7L))
+                        .with(csrf()))
+                .andExpect(status().isCreated())
+                .andExpect(content()
+                        .json(
+                                "{\"items\":[{\"itemId\":31,\"content\":\"생일 케이크 및 초\",\"memo\":null,"
+                                        + "\"purchaseUrl\":null,\"isDone\":false}]}",
+                                JsonCompareMode.STRICT));
+        mvc.perform(post("/api/v1/events/16/checklist/generate")
+                        .with(loginAs(7L))
+                        .with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(content().json("{\"items\":[]}", JsonCompareMode.STRICT));
+    }
+
+    @ParameterizedTest
+    @MethodSource("saveFailures")
+    void 만든_뒤의_생성이_낸_실패를_에러_코드로_답한다(ErrorCode errorCode, int status) throws Exception {
+        given(eventService.generateForEvent(15L, 7L)).willThrow(new ApiException(errorCode));
+
+        mvc.perform(post("/api/v1/events/15/checklist/generate")
+                        .with(loginAs(7L))
+                        .with(csrf()))
+                .andExpect(status().is(status))
+                .andExpect(jsonPath("$.code").value(errorCode.name()));
+    }
+
+    static Stream<Arguments> saveFailures() {
+        return Stream.of(
+                Arguments.of(ErrorCode.EVENT_NOT_FOUND, 404),
+                Arguments.of(ErrorCode.FORBIDDEN, 403),
+                Arguments.of(ErrorCode.EVENT_ENDED, 409),
+                Arguments.of(ErrorCode.AI_GENERATION_FAILED, 502),
+                Arguments.of(ErrorCode.TOO_MANY_ATTEMPTS, 429));
+    }
+
+    @Test
+    void 만든_뒤의_생성도_로그인하지_않으면_401이고_CSRF_토큰이_없으면_403이다() throws Exception {
+        mvc.perform(post("/api/v1/events/15/checklist/generate").with(csrf()))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+        mvc.perform(post("/api/v1/events/15/checklist/generate").with(loginAs(7L)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("CSRF_TOKEN_INVALID"));
+        verifyNoInteractions(eventService);
     }
 
     private MockHttpServletRequestBuilder generate(String body) {

@@ -244,6 +244,27 @@ class EventServiceTest extends EntityTestSupport {
                 EventType.BIRTHDAY, null, "생일 파티", EVENT_AT, "우리 집", null, null, null, photoKey, null, null);
     }
 
+    @Test
+    void 체크리스트를_담아_만들면_AI_생성_횟수가_1이고_담지_않으면_0이다() {
+        User host = persist(new User("1001", "모임장"));
+        List<EventChecklistItemRequest> items = List.of(new EventChecklistItemRequest("케이크", null, null, null));
+
+        Long withItems = service.create(host.getId(), request(EventType.BIRTHDAY, null, EVENT_AT, items, null))
+                .eventId();
+        Long withoutItems = service.create(host.getId(), request(EventType.BIRTHDAY, null, EVENT_AT, null, null))
+                .eventId();
+        Long emptyItems = service.create(host.getId(), request(EventType.BIRTHDAY, null, EVENT_AT, List.of(), null))
+                .eventId();
+        em.flush();
+
+        assertThat(raw("select checklist_generation_count from events where id = ?", withItems))
+                .hasToString("1");
+        assertThat(raw("select checklist_generation_count from events where id = ?", withoutItems))
+                .hasToString("0");
+        assertThat(raw("select checklist_generation_count from events where id = ?", emptyItems))
+                .hasToString("0");
+    }
+
     private EventCreateRequest request(
             EventType eventType,
             String customEventType,

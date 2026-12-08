@@ -66,7 +66,8 @@ public class EventService {
                 .fee(request.fee() == null ? null : request.fee().intValueExact())
                 .settlementInfo(request.settlementInfo())
                 .build());
-        if (request.checklistItems() != null) {
+        if (request.checklistItems() != null && !request.checklistItems().isEmpty()) {
+            event.recordChecklistGeneration();
             checklistItemRepository.saveAll(request.checklistItems().stream()
                     .map(item -> {
                         ChecklistItem saved = new ChecklistItem(event, item.content(), item.memo(), item.purchaseUrl());

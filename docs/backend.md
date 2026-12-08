@@ -156,6 +156,7 @@ DB 설계는 사람이 판단한다. AI 초안은 개발자가 정하기 전까�
 | events | created_at | DATETIME | 필수 | 만든 시각. 내 모임의 열람 기간 1년은 이 값이 아니라 행사일(event_at)부터 셈(개발자 결정, v0.23. OPEN-25) | 확정 |
 | events | updated_at | DATETIME | 필수 | 마지막으로 바꾼 시각(개발자 결정, v0.14) | 확정 |
 | events | edited_at | DATETIME | 비어 있을 수 있음 | 호스트가 초대장을 수정한 시각. 비어 있으면 수정한 적 없음. 초대장의 「수정됨」 표시에 씀(피그마 현재 2-1. 개발자 결정, v0.18. v0.15에는 화면이 없어 invitation_edited_at을 뺐음). updated_at은 호스트의 수정이 아닌 변경(만료 때 정산 정보를 비우는 것 등)에도 바뀔 수 있어 따로 둠 | 확정 |
+| events | checklist_generation_count | INT | 필수, 기본값 0 | AI 체크리스트를 만든 횟수. 만든 뒤 생성·저장(API-22)이 성공하면 1 올리고, 1 이상이면 저장된 항목이 없어도 다시 만들지 않음(개발자 결정, 2026-12-08). 체크리스트를 담아 만든 이벤트는 만들 때 1로 적음(AI 안을 개발자가 확인, 2026-12-08) | 확정 |
 | checklist_items | id | BIGINT | PK, 자동 증가 | 항목 구분 | 확정 |
 | checklist_items | event_id | BIGINT | 필수, FK → events.id | 어느 이벤트의 준비보드인지 | 확정 |
 | checklist_items | content | VARCHAR(200) | 필수 | 항목명. AI가 만들고 호스트가 고칠 수 있음(PRD 7-1). 시트 7-2는 입력을 최대 22자로 적음 | 확정 |
