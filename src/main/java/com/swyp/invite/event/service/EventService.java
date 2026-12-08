@@ -10,6 +10,7 @@ import com.swyp.invite.global.TimeConfig;
 import com.swyp.invite.global.error.ApiException;
 import com.swyp.invite.global.error.ErrorCode;
 import com.swyp.invite.global.security.HostCodeVerifier;
+import com.swyp.invite.image.service.UploadedPhotoVerifier;
 import com.swyp.invite.reminder.dto.ReminderWriteRequest;
 import com.swyp.invite.reminder.entity.Reminder;
 import com.swyp.invite.reminder.repository.ReminderRepository;
@@ -30,6 +31,7 @@ public class EventService {
     private final ChecklistItemRepository checklistItemRepository;
     private final ReminderRepository reminderRepository;
     private final HostCodeVerifier hostCodeVerifier;
+    private final UploadedPhotoVerifier uploadedPhotoVerifier;
 
     @Transactional
     public EventCreateResponse create(Long userId, EventCreateRequest request) {
@@ -42,6 +44,7 @@ public class EventService {
                 ? null
                 : userRepository.findById(userId).orElseThrow(() -> new ApiException(ErrorCode.USER_NOT_FOUND));
         String hostCode = host == null ? EventCodes.hostCode() : null;
+        String photoUrl = photoUrl(request.photoKey());
         Event event = eventRepository.save(Event.builder()
                 .hostUser(host)
                 .hostCodeHash(hostCode == null ? null : hostCodeVerifier.hash(hostCode))
@@ -52,6 +55,7 @@ public class EventService {
                 .eventAt(kst(request.eventAt()))
                 .place(request.place())
                 .rsvpDeadline(request.rsvpDeadline())
+                .photoUrl(photoUrl)
                 .fee(request.fee() == null ? null : request.fee().intValueExact())
                 .settlementInfo(request.settlementInfo())
                 .build());
@@ -70,6 +74,17 @@ public class EventService {
                     new Reminder(event, kst(reminder.reminderAt()), reminder.title(), reminder.message()));
         }
         return new EventCreateResponse(event.getId(), event.getShareCode(), hostCode);
+    }
+
+    private String photoUrl(String photoKey) {
+        if (photoKey == null) {
+            return null;
+        }
+        String photoUrl = uploadedPhotoVerifier.verify(photoKey);
+        if (eventRepository.existsByPhotoUrl(photoUrl)) {
+            throw UploadedPhotoVerifier.invalidKey();
+        }
+        return photoUrl;
     }
 
     private static LocalDateTime kst(OffsetDateTime time) {

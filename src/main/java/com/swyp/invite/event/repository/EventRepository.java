@@ -18,6 +18,8 @@ public interface EventRepository extends JpaRepository<Event, Long> {
 
     Optional<Event> findByHostCodeHash(String hostCodeHash);
 
+    boolean existsByPhotoUrl(String photoUrl);
+
     boolean existsByPhotoUrlAndIdNot(String photoUrl, Long id);
 
     @Query(value = """

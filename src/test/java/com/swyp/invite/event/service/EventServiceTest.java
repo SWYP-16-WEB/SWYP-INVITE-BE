@@ -3,6 +3,8 @@ package com.swyp.invite.event.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.swyp.invite.checklist.entity.ChecklistItem;
 import com.swyp.invite.event.dto.EventChecklistItemRequest;
@@ -14,6 +16,7 @@ import com.swyp.invite.global.EntityTestSupport;
 import com.swyp.invite.global.error.ApiException;
 import com.swyp.invite.global.error.ErrorCode;
 import com.swyp.invite.global.security.HostCodeVerifier;
+import com.swyp.invite.image.service.UploadedPhotoVerifier;
 import com.swyp.invite.reminder.dto.ReminderWriteRequest;
 import com.swyp.invite.reminder.entity.Reminder;
 import com.swyp.invite.user.entity.User;
@@ -27,6 +30,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,8 +38,15 @@ class EventServiceTest extends EntityTestSupport {
 
     private static final OffsetDateTime EVENT_AT = OffsetDateTime.parse("2027-01-16T18:30:00+09:00");
 
+    private static final String PHOTO_KEY = "invitations/123e4567-e89b-12d3-a456-426614174000.jpg";
+
+    private static final String PHOTO_URL = "https://test-bucket.s3.ap-northeast-2.amazonaws.com/" + PHOTO_KEY;
+
     @Autowired
     private EventService service;
+
+    @MockitoBean
+    private UploadedPhotoVerifier photoVerifier;
 
     @Test
     void 로그인하지_않으면_라이트_호스트의_이벤트를_만들고_관리_코드를_준다() {
@@ -61,11 +72,46 @@ class EventServiceTest extends EntityTestSupport {
     }
 
     @Test
+    void 사진_키를_확인해_사진_주소를_저장한다() {
+        given(photoVerifier.verify(PHOTO_KEY)).willReturn(PHOTO_URL);
+
+        EventCreateResponse response = service.create(null, withPhoto(PHOTO_KEY));
+        em.flush();
+        em.clear();
+
+        assertThat(em.find(Event.class, response.eventId()).getPhotoUrl()).isEqualTo(PHOTO_URL);
+    }
+
+    @Test
+    void 사진_키가_없으면_확인하지_않고_사진_없이_만든다() {
+        EventCreateResponse response = service.create(null, withPhoto(null));
+        em.flush();
+        em.clear();
+
+        assertThat(em.find(Event.class, response.eventId()).getPhotoUrl()).isNull();
+        verifyNoInteractions(photoVerifier);
+    }
+
+    @Test
+    void 이미_다른_이벤트에_붙은_사진이면_photoKey_오류이고_이벤트를_만들지_않는다() {
+        persist(lightEvent("share-1").photoUrl(PHOTO_URL).build());
+        em.flush();
+        given(photoVerifier.verify(PHOTO_KEY)).willReturn(PHOTO_URL);
+
+        assertThatThrownBy(() -> service.create(null, withPhoto(PHOTO_KEY)))
+                .isInstanceOfSatisfying(ApiException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.VALIDATION_FAILED);
+                    assertThat(e.getField()).isEqualTo("photoKey");
+                });
+        assertThat(count("events")).isEqualTo(1);
+    }
+
+    @Test
     void 참가비가_없으면_비워_저장한다() {
         EventCreateResponse response = service.create(
                 null,
                 new EventCreateRequest(
-                        EventType.BIRTHDAY, null, "생일 파티", EVENT_AT, "우리 집", null, null, null, null, null));
+                        EventType.BIRTHDAY, null, "생일 파티", EVENT_AT, "우리 집", null, null, null, null, null, null));
         em.flush();
         em.clear();
 
@@ -193,6 +239,11 @@ class EventServiceTest extends EntityTestSupport {
         assertThat(count("checklist_items")).isZero();
     }
 
+    private EventCreateRequest withPhoto(String photoKey) {
+        return new EventCreateRequest(
+                EventType.BIRTHDAY, null, "생일 파티", EVENT_AT, "우리 집", null, null, null, photoKey, null, null);
+    }
+
     private EventCreateRequest request(
             EventType eventType,
             String customEventType,
@@ -208,6 +259,7 @@ class EventServiceTest extends EntityTestSupport {
                 LocalDate.of(2027, 1, 10),
                 new BigDecimal("30000"),
                 "가짜은행 000-000-000000",
+                null,
                 items,
                 reminder);
     }

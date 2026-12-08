@@ -13,7 +13,9 @@ class EventCreateRequestTest {
     @Test
     void 앞뒤_공백을_떼고_빈_선택_항목은_null이_된다() {
         EventCreateRequest request = new EventCreateRequest(
-                EventType.CUSTOM, " 독서 모임 ", "  생일 파티 ", EVENT_AT, " 우리 집 ", null, null, "   ", null, null);
+                EventType.CUSTOM, " 독서 모임 ", "  생일 파티 ", EVENT_AT, " 우리 집 ", null, null, "   ", " ", null, null);
+
+        assertThat(request.photoKey()).isNull();
 
         assertThat(request.customEventType()).isEqualTo("독서 모임");
         assertThat(request.title()).isEqualTo("생일 파티");
@@ -24,7 +26,7 @@ class EventCreateRequestTest {
     @Test
     void 직접_입력이_아닌_유형에_실려_온_유형_이름은_버린다() {
         EventCreateRequest request = new EventCreateRequest(
-                EventType.BIRTHDAY, "독서 모임", "생일 파티", EVENT_AT, "우리 집", null, null, null, null, null);
+                EventType.BIRTHDAY, "독서 모임", "생일 파티", EVENT_AT, "우리 집", null, null, null, null, null, null);
 
         assertThat(request.customEventType()).isNull();
     }

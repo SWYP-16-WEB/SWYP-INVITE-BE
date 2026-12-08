@@ -142,6 +142,21 @@ class EventTest extends EntityTestSupport {
     }
 
     @Test
+    void 같은_사진_주소를_두_이벤트에_넣을_수_없다() {
+        persist(lightEvent("share-1").photoUrl("https://example.com/photo.jpg").build());
+        em.flush();
+
+        assertThatThrownBy(() -> {
+                    em.persist(lightEvent("share-2")
+                            .photoUrl("https://example.com/photo.jpg")
+                            .build());
+                    em.flush();
+                })
+                .isInstanceOf(PersistenceException.class)
+                .hasStackTraceContaining("uk_events_photo_url");
+    }
+
+    @Test
     void 정산_정보는_암호화해서_저장한다() {
         Event event = persist(
                 lightEvent("share-1").settlementInfo("가짜은행 000-000-000000").build());

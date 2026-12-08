@@ -182,18 +182,6 @@ class EventRetentionDeleteTest {
     }
 
     @Test
-    void 중복_사진_URL은_다른_이벤트의_사진을_지우지_않도록_보류한다() {
-        tx.executeWithoutResult(status -> em.createNativeQuery("update events set photo_url = ?1 where id = ?2")
-                .setParameter(1, memberPhoto)
-                .setParameter(2, lightId)
-                .executeUpdate());
-        job.runOnce();
-        verifyNoInteractions(photos);
-        assertThat(events.findById(memberId)).isPresent();
-        assertThat(events.findById(lightId)).isPresent();
-    }
-
-    @Test
     void 준비_뒤_사진_참조가_바뀌면_DB를_삭제하지_않는다() {
         var candidate = deletion.prepare(memberId).orElseThrow();
         tx.executeWithoutResult(status -> em.createNativeQuery("update events set photo_url = null where id = ?1")
