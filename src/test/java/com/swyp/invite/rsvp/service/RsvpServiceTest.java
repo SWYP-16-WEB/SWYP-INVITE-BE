@@ -73,6 +73,9 @@ class RsvpServiceTest extends EntityTestSupport {
         assertThat(summary.attendingCount()).isEqualTo(3);
         assertThat(summary.declinedCount()).isEqualTo(1);
         assertThat(summary.rsvps())
+                .extracting(RsvpResponse::rsvpId)
+                .containsExactly(latest.getId(), second.getId(), first.getId(), oldest.getId());
+        assertThat(summary.rsvps())
                 .extracting(RsvpResponse::email)
                 .containsExactly("latest@example.com", "second@example.com", "first@example.com", null);
         assertThat(summary.rsvps().getFirst().respondedAt().toLocalDateTime())

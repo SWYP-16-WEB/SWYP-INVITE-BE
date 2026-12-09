@@ -88,8 +88,8 @@ class HostRsvpControllerTest {
     void 관리_코드로_로그인과_CSRF_없이_참석현황을_회원과_같은_형식으로_받는다() throws Exception {
         given(rsvpRepository.findAllByEventIdOrderByCreatedAtDescIdDesc(16L))
                 .willReturn(List.of(
-                        response("응답자A", Attendance.ATTENDING, "guest@example.com", "2027-01-17T02:00:00"),
-                        response("응답자B", Attendance.DECLINED, null, "2027-01-17T01:00:00")));
+                        response(31L, "응답자A", Attendance.ATTENDING, "guest@example.com", "2027-01-17T02:00:00"),
+                        response(18L, "응답자B", Attendance.DECLINED, null, "2027-01-17T01:00:00")));
 
         mvc.perform(get(PATH).header("X-Host-Code", CODE))
                 .andExpect(status().isOk())
@@ -101,9 +101,9 @@ class HostRsvpControllerTest {
                           "attendingCount": 1,
                           "declinedCount": 1,
                           "rsvps": [
-                            {"name":"응답자A","email":"guest@example.com","attendance":"ATTENDING",
+                            {"rsvpId":31,"name":"응답자A","email":"guest@example.com","attendance":"ATTENDING",
                              "respondedAt":"2027-01-17T02:00:00+09:00"},
-                            {"name":"응답자B","email":null,"attendance":"DECLINED",
+                            {"rsvpId":18,"name":"응답자B","email":null,"attendance":"DECLINED",
                              "respondedAt":"2027-01-17T01:00:00+09:00"}
                           ]
                         }
@@ -184,7 +184,12 @@ class HostRsvpControllerTest {
     }
 
     private Rsvp response(String name, Attendance attendance, String email, String createdAt) {
+        return response(31L, name, attendance, email, createdAt);
+    }
+
+    private Rsvp response(Long rsvpId, String name, Attendance attendance, String email, String createdAt) {
         Rsvp rsvp = new Rsvp(light, name, attendance, email, email == null ? null : ReminderStatus.PENDING);
+        ReflectionTestUtils.setField(rsvp, "id", rsvpId);
         ReflectionTestUtils.setField(rsvp, "createdAt", LocalDateTime.parse(createdAt));
         return rsvp;
     }
