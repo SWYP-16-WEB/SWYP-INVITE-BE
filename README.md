@@ -20,7 +20,7 @@ Java 21, Spring Boot 4, MySQL 8.4, Swagger(springdoc)
 ```
 
 - MySQL 컨테이너는 `compose.yaml`로 자동 기동되고 접속 정보도 자동으로 주입된다.
-- Swagger UI: http://localhost:8080/swagger-ui/index.html
+- Swagger UI: http://localhost:8080/swagger-ui/index.html (프로필을 지정하지 않은 로컬 실행에서만 열린다. `SPRING_PROFILES_ACTIVE=prod`에서는 꺼진다)
 
 ### Docker로 서버까지 띄우기
 
