@@ -55,6 +55,10 @@ public class UploadedPhotoVerifier {
         if (!CONTENT_TYPES.contains(uploaded.contentType())) {
             throw new ApiException(ErrorCode.UNSUPPORTED_FILE_TYPE);
         }
+        return urlOf(bucket, region, photoKey);
+    }
+
+    public static String urlOf(String bucket, String region, String photoKey) {
         return "https://" + bucket + ".s3." + region + ".amazonaws.com/" + photoKey;
     }
 
