@@ -45,6 +45,20 @@ class UserTest extends EntityTestSupport {
     }
 
     @Test
+    void 프로필_사진_주소는_500자까지_들어간다() {
+        String longest = "https://k.kakaocdn.net/" + "a".repeat(477);
+        User user = new User("1001", "모임장");
+        user.changeProfileImage(longest);
+        persist(user);
+        em.flush();
+        em.clear();
+
+        assertThat(em.find(User.class, user.getId()).getProfileImageUrl())
+                .hasSize(500)
+                .isEqualTo(longest);
+    }
+
+    @Test
     void 이메일과_정산정보_원문_356바이트가_암호화_컬럼에_들어간다() {
         String longest = "a".repeat(356);
         User user = persist(new User("kakao-1", "닉네임"));

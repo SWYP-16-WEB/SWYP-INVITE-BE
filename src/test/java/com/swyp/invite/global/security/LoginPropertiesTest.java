@@ -37,6 +37,6 @@ class LoginPropertiesTest {
                 clientSecret,
                 "https://kauth.kakao.com/oauth/authorize",
                 "https://kauth.kakao.com/oauth/token",
-                "https://kapi.kakao.com/v2/user/me");
+                "https://kapi.kakao.com/v2/user/me?secure_resource=true");
     }
 }

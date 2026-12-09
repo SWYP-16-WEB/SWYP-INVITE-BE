@@ -17,11 +17,12 @@ public class UserRegistrationService {
     private final UserRepository userRepository;
 
     @Transactional
-    public Long findOrRegister(String kakaoId, String kakaoNickname) {
-        return userRepository
+    public Long findOrRegister(String kakaoId, String kakaoNickname, String profileImageUrl) {
+        User user = userRepository
                 .findByKakaoId(kakaoId)
-                .orElseGet(() -> userRepository.save(new User(kakaoId, nickname(kakaoNickname))))
-                .getId();
+                .orElseGet(() -> userRepository.save(new User(kakaoId, nickname(kakaoNickname))));
+        user.changeProfileImage(profileImageUrl);
+        return user.getId();
     }
 
     private String nickname(String kakaoNickname) {

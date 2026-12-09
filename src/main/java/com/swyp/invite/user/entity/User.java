@@ -33,12 +33,18 @@ public class User {
     @Convert(converter = PiiEncryptionConverter.class)
     private String settlementInfo;
 
+    private String profileImageUrl;
+
     @CreationTimestamp
     private LocalDateTime createdAt;
 
     public User(String kakaoId, String nickname) {
         this.kakaoId = kakaoId;
         this.nickname = nickname;
+    }
+
+    public void changeProfileImage(String profileImageUrl) {
+        this.profileImageUrl = profileImageUrl;
     }
 
     public void updateProfile(String nickname, String email, String settlementInfo) {

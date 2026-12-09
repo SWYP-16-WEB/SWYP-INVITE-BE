@@ -21,13 +21,16 @@ class UserServiceTest extends EntityTestSupport {
     void 조회는_저장된_이름과_이메일과_정산정보를_원문으로_준다() {
         User user = new User("1001", "모임장");
         user.updateProfile("모임장", "user1@example.com", "가짜은행 000-000-000000");
+        user.changeProfileImage("https://k.kakaocdn.net/me.jpg");
         persist(user);
         em.flush();
         em.clear();
 
         UserProfileResponse profile = service.getProfile(user.getId());
 
-        assertThat(profile).isEqualTo(new UserProfileResponse("모임장", "user1@example.com", "가짜은행 000-000-000000"));
+        assertThat(profile)
+                .isEqualTo(new UserProfileResponse(
+                        "모임장", "user1@example.com", "가짜은행 000-000-000000", "https://k.kakaocdn.net/me.jpg"));
     }
 
     @Test
@@ -40,7 +43,8 @@ class UserServiceTest extends EntityTestSupport {
         em.flush();
         em.clear();
 
-        assertThat(profile).isEqualTo(new UserProfileResponse("새 이름", "user1@example.com", "가짜은행 000-000-000000"));
+        assertThat(profile)
+                .isEqualTo(new UserProfileResponse("새 이름", "user1@example.com", "가짜은행 000-000-000000", null));
         assertThat(raw("select nickname from users where id = ?", user.getId())).isEqualTo("새 이름");
         assertThat(raw("select email from users where id = ?", user.getId()))
                 .isNotNull()
