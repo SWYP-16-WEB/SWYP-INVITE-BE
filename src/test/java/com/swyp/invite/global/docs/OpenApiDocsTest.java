@@ -56,8 +56,8 @@ class OpenApiDocsTest {
     }
 
     @ParameterizedTest
-    @MethodSource("ownedOperations")
-    void 백엔드_A의_API는_요약과_성공_코드와_에러_코드를_싣는다(String method, String path, List<String> statuses, List<String> errorCodes) {
+    @MethodSource("operations")
+    void 모든_API는_요약과_성공_코드와_에러_코드를_싣는다(String method, String path, List<String> statuses, List<String> errorCodes) {
         Map<String, Object> operation = docs.read("$.paths['" + path + "']." + method);
         assertThat((String) operation.get("summary")).isNotBlank();
         assertThat(operation.get("tags")).asList().singleElement().asString().doesNotContain("-controller");
@@ -78,8 +78,123 @@ class OpenApiDocsTest {
                         .isEqualTo(ERROR_SCHEMA));
     }
 
-    static Stream<Arguments> ownedOperations() {
+    static Stream<Arguments> operations() {
         return Stream.of(
+                Arguments.of(
+                        "get",
+                        "/api/v1/events",
+                        List.of("200", "400", "401"),
+                        List.of("VALIDATION_FAILED", "UNAUTHENTICATED")),
+                Arguments.of(
+                        "get",
+                        "/api/v1/events/{eventId}",
+                        List.of("200", "401", "403", "404"),
+                        List.of("UNAUTHENTICATED", "FORBIDDEN", "EVENT_NOT_FOUND")),
+                Arguments.of(
+                        "get",
+                        "/api/v1/invitations/{shareCode}",
+                        List.of("200", "404", "410"),
+                        List.of("INVITATION_NOT_FOUND", "EVENT_EXPIRED")),
+                Arguments.of(
+                        "post",
+                        "/api/v1/invitations/{shareCode}/rsvps",
+                        List.of("201", "400", "404", "409"),
+                        List.of("VALIDATION_FAILED", "INVITATION_NOT_FOUND", "RSVP_CLOSED")),
+                Arguments.of(
+                        "get",
+                        "/api/v1/events/{eventId}/rsvps",
+                        List.of("200", "401", "403", "404", "410"),
+                        List.of("UNAUTHENTICATED", "FORBIDDEN", "EVENT_NOT_FOUND", "EVENT_EXPIRED")),
+                Arguments.of(
+                        "get",
+                        "/api/v1/events/{eventId}/checklist",
+                        List.of("200", "401", "403", "404"),
+                        List.of("UNAUTHENTICATED", "FORBIDDEN", "EVENT_NOT_FOUND")),
+                Arguments.of(
+                        "post",
+                        "/api/v1/events/{eventId}/checklist/items",
+                        List.of("201", "400", "401", "403", "404", "409"),
+                        List.of(
+                                "VALIDATION_FAILED",
+                                "UNAUTHENTICATED",
+                                "FORBIDDEN",
+                                "CSRF_TOKEN_INVALID",
+                                "EVENT_NOT_FOUND",
+                                "EVENT_ENDED")),
+                Arguments.of(
+                        "put",
+                        "/api/v1/events/{eventId}/checklist/items/{itemId}",
+                        List.of("200", "400", "401", "403", "404", "409"),
+                        List.of(
+                                "VALIDATION_FAILED",
+                                "UNAUTHENTICATED",
+                                "FORBIDDEN",
+                                "CSRF_TOKEN_INVALID",
+                                "EVENT_NOT_FOUND",
+                                "CHECKLIST_ITEM_NOT_FOUND",
+                                "EVENT_ENDED")),
+                Arguments.of(
+                        "patch",
+                        "/api/v1/events/{eventId}/checklist/items/{itemId}",
+                        List.of("200", "400", "401", "403", "404", "409"),
+                        List.of(
+                                "VALIDATION_FAILED",
+                                "UNAUTHENTICATED",
+                                "FORBIDDEN",
+                                "CSRF_TOKEN_INVALID",
+                                "EVENT_NOT_FOUND",
+                                "CHECKLIST_ITEM_NOT_FOUND",
+                                "EVENT_ENDED")),
+                Arguments.of(
+                        "delete",
+                        "/api/v1/events/{eventId}/checklist/items/{itemId}",
+                        List.of("204", "401", "403", "404", "409"),
+                        List.of(
+                                "UNAUTHENTICATED",
+                                "FORBIDDEN",
+                                "CSRF_TOKEN_INVALID",
+                                "EVENT_NOT_FOUND",
+                                "CHECKLIST_ITEM_NOT_FOUND",
+                                "EVENT_ENDED")),
+                Arguments.of(
+                        "get",
+                        "/api/v1/events/{eventId}/reminder",
+                        List.of("200", "204", "401", "403", "404", "409"),
+                        List.of("UNAUTHENTICATED", "FORBIDDEN", "EVENT_NOT_FOUND", "REMINDER_CLOSED")),
+                Arguments.of(
+                        "put",
+                        "/api/v1/events/{eventId}/reminder",
+                        List.of("200", "400", "401", "403", "404", "409"),
+                        List.of(
+                                "VALIDATION_FAILED",
+                                "UNAUTHENTICATED",
+                                "FORBIDDEN",
+                                "CSRF_TOKEN_INVALID",
+                                "EVENT_NOT_FOUND",
+                                "REMINDER_CLOSED",
+                                "REMINDER_ALREADY_SENT",
+                                "REMINDER_DISPATCH_STARTED")),
+                Arguments.of(
+                        "get",
+                        "/api/v1/host/reminder",
+                        List.of("200", "204", "401", "409", "429"),
+                        List.of("HOST_CODE_INVALID", "REMINDER_CLOSED", "TOO_MANY_ATTEMPTS")),
+                Arguments.of(
+                        "put",
+                        "/api/v1/host/reminder",
+                        List.of("200", "400", "401", "409", "429"),
+                        List.of(
+                                "VALIDATION_FAILED",
+                                "HOST_CODE_INVALID",
+                                "REMINDER_CLOSED",
+                                "REMINDER_ALREADY_SENT",
+                                "REMINDER_DISPATCH_STARTED",
+                                "TOO_MANY_ATTEMPTS")),
+                Arguments.of(
+                        "post",
+                        "/api/v1/images",
+                        List.of("201", "400", "413", "415", "429"),
+                        List.of("VALIDATION_FAILED", "FILE_TOO_LARGE", "UNSUPPORTED_FILE_TYPE", "TOO_MANY_ATTEMPTS")),
                 Arguments.of(
                         "post",
                         "/api/v1/events",
@@ -168,14 +283,31 @@ class OpenApiDocsTest {
                 "['/api/v1/users/me'].get",
                 "['/api/v1/users/me'].put",
                 "['/api/v1/users/me'].delete",
-                "['/api/v1/auth/logout'].post")) {
+                "['/api/v1/auth/logout'].post",
+                "['/api/v1/events'].get",
+                "['/api/v1/events/{eventId}'].get",
+                "['/api/v1/events/{eventId}/rsvps'].get",
+                "['/api/v1/events/{eventId}/checklist'].get",
+                "['/api/v1/events/{eventId}/checklist/items'].post",
+                "['/api/v1/events/{eventId}/checklist/items/{itemId}'].put",
+                "['/api/v1/events/{eventId}/checklist/items/{itemId}'].patch",
+                "['/api/v1/events/{eventId}/checklist/items/{itemId}'].delete",
+                "['/api/v1/events/{eventId}/reminder'].get",
+                "['/api/v1/events/{eventId}/reminder'].put")) {
             assertThat(docs.<List<Map<String, Object>>>read("$.paths" + operation + ".security"))
                     .as(operation)
                     .singleElement()
                     .satisfies(requirement -> assertThat(requirement).containsKey("session"));
         }
-        for (String operation :
-                List.of("['/api/v1/events'].post", "['/api/v1/host/rsvps'].get", "['/api/v1/auth/login/kakao'].get")) {
+        for (String operation : List.of(
+                "['/api/v1/events'].post",
+                "['/api/v1/host/rsvps'].get",
+                "['/api/v1/auth/login/kakao'].get",
+                "['/api/v1/invitations/{shareCode}'].get",
+                "['/api/v1/invitations/{shareCode}/rsvps'].post",
+                "['/api/v1/host/reminder'].get",
+                "['/api/v1/host/reminder'].put",
+                "['/api/v1/images'].post")) {
             assertThat(docs.<Map<String, Object>>read("$.paths" + operation))
                     .as(operation)
                     .doesNotContainKey("security");
@@ -184,26 +316,40 @@ class OpenApiDocsTest {
 
     @Test
     void 관리_코드_헤더는_필수로_표시한다() {
-        List<Map<String, Object>> parameters = docs.read("$.paths['/api/v1/host/rsvps'].get.parameters");
+        for (String operation : List.of(
+                "['/api/v1/host/rsvps'].get", "['/api/v1/host/reminder'].get", "['/api/v1/host/reminder'].put")) {
+            List<Map<String, Object>> parameters = docs.read("$.paths" + operation + ".parameters");
 
-        assertThat(parameters)
-                .singleElement()
-                .satisfies(parameter -> assertThat(parameter)
-                        .containsEntry("name", "X-Host-Code")
-                        .containsEntry("in", "header")
-                        .containsEntry("required", true));
+            assertThat(parameters)
+                    .as(operation)
+                    .singleElement()
+                    .satisfies(parameter -> assertThat(parameter)
+                            .containsEntry("name", "X-Host-Code")
+                            .containsEntry("in", "header")
+                            .containsEntry("required", true));
+        }
     }
 
     @Test
-    void 다른_담당의_API도_빠지지_않고_나온다() {
-        Map<String, Map<String, Object>> paths = docs.read("$.paths");
+    void 내_모임_목록의_조회_조건은_하나씩_나온다() {
+        List<Map<String, Object>> parameters = docs.read("$.paths['/api/v1/events'].get.parameters");
 
-        assertThat(paths.values().stream().mapToInt(Map::size).sum()).isEqualTo(25);
-        assertThat(paths)
-                .containsKeys(
-                        "/api/v1/invitations/{shareCode}",
-                        "/api/v1/images",
-                        "/api/v1/events/{eventId}/checklist/items",
-                        "/api/v1/events/{eventId}/reminder");
+        assertThat(parameters)
+                .extracting(parameter -> parameter.get("in") + ":" + parameter.get("name"))
+                .containsExactlyInAnyOrder("query:status", "query:page", "query:size");
+    }
+
+    @Test
+    void 본문이_없는_성공_응답에는_본문의_모양을_적지_않는다() {
+        for (String response : List.of(
+                "['/api/v1/events/{eventId}/checklist/items/{itemId}'].delete.responses['204']",
+                "['/api/v1/events/{eventId}/reminder'].get.responses['204']",
+                "['/api/v1/host/reminder'].get.responses['204']",
+                "['/api/v1/users/me'].delete.responses['204']",
+                "['/api/v1/invitations/{shareCode}/rsvps'].post.responses['201']")) {
+            assertThat(docs.<Map<String, Object>>read("$.paths" + response))
+                    .as(response)
+                    .doesNotContainKey("content");
+        }
     }
 }
