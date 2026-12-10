@@ -15,6 +15,9 @@ spring:
         size: 3
 
 app:
+  image:
+    unattached-cleanup:
+      enabled: ${UNATTACHED_PHOTO_CLEANUP_ENABLED:false}
   event:
     retention-delete:
       enabled: ${EVENT_RETENTION_DELETE_ENABLED:false}

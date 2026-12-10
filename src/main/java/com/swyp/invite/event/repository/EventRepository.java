@@ -23,6 +23,10 @@ public interface EventRepository extends JpaRepository<Event, Long> {
 
     boolean existsByPhotoUrl(String photoUrl);
 
+    boolean existsByPhotoUrlIsNotNull();
+
+    boolean existsByPhotoUrlEndingWith(String suffix);
+
     boolean existsByPhotoUrlAndIdNot(String photoUrl, Long id);
 
     @Query(value = """
