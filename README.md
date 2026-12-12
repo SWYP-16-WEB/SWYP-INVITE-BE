@@ -70,13 +70,27 @@ FRONTEND_URL=http://localhost:8080
 - 카카오 로그인을 켠다.
 - 동의 항목에서 닉네임을 필수 동의로 둔다.
 - Client Secret을 켠다.
-- 돌아올 주소(Redirect URI)에 `{FRONTEND_URL}/api/v1/auth/callback/kakao`를 등록한다. 주소마다 따로 등록한다.
+- 돌아올 주소(Redirect URI)에 `{SERVER_URL}/api/v1/auth/callback/kakao`를 등록한다. `SERVER_URL`을 비워 두면 `FRONTEND_URL`을 쓴다. 주소마다 따로 등록한다.
 
 프론트엔드 없이 볼 때는 `FRONTEND_URL`을 서버 주소(`http://localhost:8080`)로 두고 브라우저에서 `http://localhost:8080/api/v1/auth/login/kakao`를 연다. 로그인이 끝나면 `/login/callback`으로 이동하고 404 응답이 보인다(그 화면은 프론트엔드의 것이다). 세션 쿠키는 내려와 있다. 실패하면 `/login?error=KAKAO_AUTH_FAILED`로 이동하고 401 응답이 보인다.
 
 프론트엔드와 함께 볼 때는 `FRONTEND_URL`을 프론트엔드 주소로 둔다. 비워 두면 `http://localhost:3000`이다.
 
 로그인이 실패하면 서버 로그에 `카카오 로그인 실패`와 이유가 남는다.
+
+## 프론트엔드와 다른 주소로 띄울 때
+
+프론트엔드(`https://moimzip.kr`)가 백엔드(`https://dev-api.moimzip.kr`)를 직접 부를 때는 `.env`에 아래 값을 넣는다.
+
+```
+FRONTEND_URL=https://moimzip.kr
+SERVER_URL=https://dev-api.moimzip.kr
+COOKIE_DOMAIN=moimzip.kr
+```
+
+- CORS는 `FRONTEND_URL` 한 곳에서 오는 요청만 쿠키와 함께 허용한다.
+- `COOKIE_DOMAIN`은 CSRF 토큰 쿠키(`XSRF-TOKEN`)의 도메인이다. 이 값이 없으면 프론트엔드가 토큰 쿠키를 읽지 못한다.
+- 카카오 앱의 돌아올 주소에 `https://dev-api.moimzip.kr/api/v1/auth/callback/kakao`를 등록한다.
 
 ## 배포 환경 변수
 

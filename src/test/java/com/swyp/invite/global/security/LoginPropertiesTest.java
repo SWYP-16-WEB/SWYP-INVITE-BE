@@ -7,18 +7,30 @@ import org.junit.jupiter.api.Test;
 class LoginPropertiesTest {
 
     @Test
-    void 프론트엔드_주소로_카카오가_돌아올_주소와_성공_실패_화면_주소를_만든다() {
-        LoginProperties properties =
-                new LoginProperties("https://front.example.com", "/login/callback", "/login", kakao("id", "secret"));
+    void 서버_주소로_카카오가_돌아올_주소를_만들고_프론트엔드_주소로_성공_실패_화면_주소를_만든다() {
+        LoginProperties properties = new LoginProperties(
+                "https://front.example.com",
+                "https://api.example.com",
+                "/login/callback",
+                "/login",
+                kakao("id", "secret"));
 
-        assertThat(properties.redirectUri()).isEqualTo("https://front.example.com/api/v1/auth/callback/kakao");
+        assertThat(properties.redirectUri()).isEqualTo("https://api.example.com/api/v1/auth/callback/kakao");
         assertThat(properties.successUrl()).isEqualTo("https://front.example.com/login/callback");
         assertThat(properties.failureUrl()).isEqualTo("https://front.example.com/login?error=KAKAO_AUTH_FAILED");
     }
 
     @Test
+    void 서버_주소가_비어_있으면_프론트엔드_주소로_카카오가_돌아올_주소를_만든다() {
+        LoginProperties properties = new LoginProperties(
+                "https://front.example.com", "", "/login/callback", "/login", kakao("id", "secret"));
+
+        assertThat(properties.redirectUri()).isEqualTo("https://front.example.com/api/v1/auth/callback/kakao");
+    }
+
+    @Test
     void 프론트엔드_주소가_비어_있으면_로컬_주소를_쓴다() {
-        LoginProperties properties = new LoginProperties(" ", "/login/callback", "/login", kakao("id", "secret"));
+        LoginProperties properties = new LoginProperties(" ", null, "/login/callback", "/login", kakao("id", "secret"));
 
         assertThat(properties.frontendUrl()).isEqualTo("http://localhost:3000");
     }

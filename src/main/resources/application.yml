@@ -28,6 +28,8 @@ app:
   reminder:
     dispatcher:
       enabled: ${REMINDER_DISPATCH_ENABLED:false}
+  csrf:
+    cookie-domain: ${COOKIE_DOMAIN:}
   mail:
     ses:
       enabled: ${SES_ENABLED:false}
@@ -35,6 +37,7 @@ app:
       from-email: ${SES_FROM_EMAIL:}
   login:
     frontend-url: ${FRONTEND_URL:}
+    server-url: ${SERVER_URL:}
     success-path: /login/callback
     failure-path: /login
     kakao:

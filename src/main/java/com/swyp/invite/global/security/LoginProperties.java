@@ -4,14 +4,16 @@ import com.swyp.invite.global.error.ErrorCode;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties("app.login")
-public record LoginProperties(String frontendUrl, String successPath, String failurePath, Kakao kakao) {
+public record LoginProperties(
+        String frontendUrl, String serverUrl, String successPath, String failurePath, Kakao kakao) {
 
     public LoginProperties {
         frontendUrl = orDefault(frontendUrl, "http://localhost:3000");
+        serverUrl = orDefault(serverUrl, frontendUrl);
     }
 
     public String redirectUri() {
-        return frontendUrl + "/api/v1/auth/callback/kakao";
+        return serverUrl + "/api/v1/auth/callback/kakao";
     }
 
     public String successUrl() {

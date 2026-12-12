@@ -3,15 +3,18 @@ package com.swyp.invite.global.security;
 import com.swyp.invite.global.error.ApiException;
 import com.swyp.invite.global.error.ErrorCode;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
@@ -24,7 +27,9 @@ public class SecurityConfig {
 
     @Bean
     SecurityFilterChain securityFilterChain(
-            HttpSecurity http, @Qualifier("handlerExceptionResolver") HandlerExceptionResolver errors)
+            HttpSecurity http,
+            @Qualifier("handlerExceptionResolver") HandlerExceptionResolver errors,
+            @Value("${app.csrf.cookie-domain:}") String csrfCookieDomain)
             throws Exception {
         AuthenticationEntryPoint unauthenticated = (request, response, e) ->
                 errors.resolveException(request, response, null, new ApiException(ErrorCode.UNAUTHENTICATED));
@@ -40,7 +45,12 @@ public class SecurityConfig {
             auth.requestMatchers("/error").permitAll();
             auth.anyRequest().authenticated();
         });
-        http.csrf(csrf -> csrf.spa().ignoringRequestMatchers(NO_COOKIE_APIS));
+        CookieCsrfTokenRepository csrfTokens = CookieCsrfTokenRepository.withHttpOnlyFalse();
+        if (!csrfCookieDomain.isBlank()) {
+            csrfTokens.setCookieCustomizer(cookie -> cookie.domain(csrfCookieDomain));
+        }
+        http.cors(Customizer.withDefaults());
+        http.csrf(csrf -> csrf.spa().csrfTokenRepository(csrfTokens).ignoringRequestMatchers(NO_COOKIE_APIS));
         http.requestCache(cache -> cache.disable());
         http.logout(logout -> {
             logout.logoutUrl("/api/v1/auth/logout");
