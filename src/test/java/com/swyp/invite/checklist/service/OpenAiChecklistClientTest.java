@@ -141,9 +141,13 @@ class OpenAiChecklistClientTest {
     @Test
     void 정한_시간_안에_답이_없으면_기다리지_않고_실패한다() {
         delayMillis = 2_000;
+        OpenAiChecklistClient client = client("test-key");
         long started = System.nanoTime();
 
-        assertFails("test-key");
+        assertThatThrownBy(() -> client.complete("지시문", "입력"))
+                .isInstanceOfSatisfying(
+                        ApiException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.AI_GENERATION_FAILED));
 
         assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofMillis(1_500));
     }
