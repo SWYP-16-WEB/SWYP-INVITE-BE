@@ -29,6 +29,9 @@ import java.util.Collections;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -118,6 +121,144 @@ class KakaoLoginTest {
         assertThat(query.getFirst("state")).isNotBlank();
         assertThat(query.getFirst("code_challenge")).isNotBlank();
         assertThat(query.getFirst("code_challenge_method")).isEqualTo("S256");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"localhost:3000,http://localhost:3000", "www.moimzip.kr,https://www.moimzip.kr"})
+    void 시작한_프론트_주소를_콜백과_토큰_요청과_성공_이동까지_유지한다(String host, String origin) throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        String url = startLogin(session, host);
+        assertThat(decode(UriComponentsBuilder.fromUriString(url)
+                        .build()
+                        .getQueryParams()
+                        .getFirst("redirect_uri")))
+                .isEqualTo(origin + "/api/v1/auth/callback/kakao");
+
+        mvc.perform(get("/api/v1/auth/callback/kakao")
+                        .header("X-Forwarded-Host", "attacker.example")
+                        .param("code", "code-1")
+                        .param("state", stateOf(url))
+                        .session(session))
+                .andExpect(redirectedUrl(origin + "/login/callback"));
+
+        assertThat(formValue(tokenRequestBody, "redirect_uri")).isEqualTo(origin + "/api/v1/auth/callback/kakao");
+        mvc.perform(get("/api/v1/kakao-login-test/me").session(session)).andExpect(status().isOk());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"localhost:3000,http://localhost:3000", "www.moimzip.kr,https://www.moimzip.kr"})
+    void 취소하면_콜백의_헤더가_아닌_로그인_시작_주소의_실패_화면으로_간다(String host, String origin) throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        String url = startLogin(session, host);
+
+        mvc.perform(get("/api/v1/auth/callback/kakao")
+                        .header("X-Forwarded-Host", "www.moimzip.kr")
+                        .param("error", "access_denied")
+                        .param("state", stateOf(url))
+                        .session(session))
+                .andExpect(redirectedUrl(origin + "/login?error=KAKAO_AUTH_FAILED"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"localhost:3000,http://localhost:3000", "www.moimzip.kr,https://www.moimzip.kr"})
+    void 토큰_교환이_실패해도_로그인_시작_주소로_돌아간다(String host, String origin) throws Exception {
+        tokenStatus = 401;
+        MockHttpSession session = new MockHttpSession();
+        String url = startLogin(session, host);
+
+        mvc.perform(get("/api/v1/auth/callback/kakao")
+                        .param("code", "code-1")
+                        .param("state", stateOf(url))
+                        .session(session))
+                .andExpect(redirectedUrl(origin + "/login?error=KAKAO_AUTH_FAILED"));
+        assertThat(formValue(tokenRequestBody, "redirect_uri")).isEqualTo(origin + "/api/v1/auth/callback/kakao");
+    }
+
+    @Test
+    void 프로토콜_헤더나_쿼리로_허용된_주소를_바꿀_수_없다() throws Exception {
+        String url = mvc.perform(get("/api/v1/auth/login/kakao")
+                        .header("X-Forwarded-Host", "www.moimzip.kr")
+                        .header("X-Forwarded-Proto", "http")
+                        .param("redirect_uri", "https://attacker.example/callback")
+                        .param("returnUrl", "https://attacker.example/"))
+                .andExpect(status().is3xxRedirection())
+                .andReturn()
+                .getResponse()
+                .getRedirectedUrl();
+        assertThat(decode(UriComponentsBuilder.fromUriString(url)
+                        .build()
+                        .getQueryParams()
+                        .getFirst("redirect_uri")))
+                .isEqualTo("https://www.moimzip.kr/api/v1/auth/callback/kakao");
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "attacker.example",
+                "www.moimzip.kr.attacker.example",
+                "www.moimzip.kr@attacker.example",
+                "https://www.moimzip.kr",
+                "www.moimzip.kr:443",
+                "localhost:3001",
+                "www.moimzip.kr, attacker.example",
+                "attacker.example, localhost:3000",
+                "//attacker.example",
+                "www.moimzip.kr/path"
+            })
+    void 허용하지_않은_전달_호스트는_설정된_기본_주소를_쓴다(String host) throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        String url = startLogin(session, host);
+        assertThat(decode(UriComponentsBuilder.fromUriString(url)
+                        .build()
+                        .getQueryParams()
+                        .getFirst("redirect_uri")))
+                .isEqualTo("https://front.example.com/api/v1/auth/callback/kakao");
+
+        mvc.perform(get("/api/v1/auth/callback/kakao")
+                        .param("code", "code-1")
+                        .param("state", stateOf(url))
+                        .session(session))
+                .andExpect(redirectedUrl(SUCCESS_URL));
+    }
+
+    @Test
+    void 전달_호스트_헤더가_여러_개면_기본_주소를_쓴다() throws Exception {
+        String url = mvc.perform(
+                        get("/api/v1/auth/login/kakao").header("X-Forwarded-Host", "localhost:3000", "www.moimzip.kr"))
+                .andExpect(status().is3xxRedirection())
+                .andReturn()
+                .getResponse()
+                .getRedirectedUrl();
+        assertThat(decode(UriComponentsBuilder.fromUriString(url)
+                        .build()
+                        .getQueryParams()
+                        .getFirst("redirect_uri")))
+                .isEqualTo("https://front.example.com/api/v1/auth/callback/kakao");
+    }
+
+    @Test
+    void state가_틀리면_전달_호스트를_사용하지_않고_기본_실패_주소로_간다() throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        startLogin(session, "localhost:3000");
+
+        mvc.perform(get("/api/v1/auth/callback/kakao")
+                        .header("X-Forwarded-Host", "localhost:3000")
+                        .param("code", "code-1")
+                        .param("state", "wrong")
+                        .session(session))
+                .andExpect(redirectedUrl(FAILURE_URL));
+        assertThat(tokenRequestBody).isNull();
+    }
+
+    @Test
+    void 세션이_없으면_콜백_헤더로_주소를_고르지_않는다() throws Exception {
+        mvc.perform(get("/api/v1/auth/callback/kakao")
+                        .header("X-Forwarded-Host", "localhost:3000")
+                        .param("code", "code-1")
+                        .param("state", "missing"))
+                .andExpect(redirectedUrl(FAILURE_URL));
+        assertThat(tokenRequestBody).isNull();
     }
 
     @Test
@@ -313,6 +454,16 @@ class KakaoLoginTest {
 
     private String startLogin(MockHttpSession session) throws Exception {
         return mvc.perform(get("/api/v1/auth/login/kakao").session(session))
+                .andExpect(status().is3xxRedirection())
+                .andReturn()
+                .getResponse()
+                .getRedirectedUrl();
+    }
+
+    private String startLogin(MockHttpSession session, String forwardedHost) throws Exception {
+        return mvc.perform(get("/api/v1/auth/login/kakao")
+                        .header("X-Forwarded-Host", forwardedHost)
+                        .session(session))
                 .andExpect(status().is3xxRedirection())
                 .andReturn()
                 .getResponse()

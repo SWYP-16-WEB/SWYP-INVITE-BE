@@ -1,5 +1,6 @@
 package com.swyp.invite.global.security;
 
+import com.swyp.invite.global.error.ErrorCode;
 import com.swyp.invite.user.service.UserRegistrationService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -67,12 +68,16 @@ public class KakaoLoginConfig {
 
     @Bean
     Customizer<OAuth2LoginConfigurer<HttpSecurity>> kakaoLogin(
-            @Value("${server.servlet.session.timeout}") Duration sessionTimeout) {
+            @Value("${server.servlet.session.timeout}") Duration sessionTimeout,
+            ClientRegistrationRepository registrations) {
         OAuth2UserService<OAuth2UserRequest, OAuth2User> kakao = new DefaultOAuth2UserService();
         RedirectStrategy redirect = new DefaultRedirectStrategy();
+        KakaoAuthorizationRequests requests = new KakaoAuthorizationRequests(registrations, properties);
         return oauth2 -> {
             oauth2.authorizationEndpoint(endpoint -> {
                 endpoint.baseUri("/api/v1/auth/login");
+                endpoint.authorizationRequestResolver(requests);
+                endpoint.authorizationRequestRepository(requests);
                 endpoint.authorizationRedirectStrategy((request, response, url) -> {
                     if (SecurityContextHolder.getContext().getAuthentication() == null) {
                         request.getSession().setMaxInactiveInterval(PRE_LOGIN_SESSION_SECONDS);
@@ -85,11 +90,12 @@ public class KakaoLoginConfig {
             oauth2.authorizedClientRepository(new NoTokenRepository());
             oauth2.successHandler((request, response, authentication) -> {
                 request.getSession().setMaxInactiveInterval((int) sessionTimeout.toSeconds());
-                response.sendRedirect(properties.successUrl());
+                response.sendRedirect(requests.frontendUrl(request) + properties.successPath());
             });
             oauth2.failureHandler((request, response, exception) -> {
                 log.warn("카카오 로그인 실패", exception);
-                response.sendRedirect(properties.failureUrl());
+                response.sendRedirect(requests.frontendUrl(request) + properties.failurePath() + "?error="
+                        + ErrorCode.KAKAO_AUTH_FAILED.name());
             });
         };
     }
