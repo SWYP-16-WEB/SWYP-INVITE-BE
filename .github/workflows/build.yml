@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -19,4 +20,74 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v6
+      - run: bash scripts/deploy/tests/run.sh
       - run: ./gradlew build
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: moimzip-ec2-deploy
+      cancel-in-progress: false
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+      ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
+      EC2_INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Validate deployment settings
+        run: |
+          set -euo pipefail
+          for name in AWS_REGION AWS_ROLE_ARN ECR_REPOSITORY EC2_INSTANCE_ID; do
+            test -n "${!name}" || { echo "Missing repository variable: $name"; exit 1; }
+          done
+          [[ "$AWS_REGION" =~ ^[a-z]{2}-[a-z]+-[0-9]+$ ]]
+          [[ "$ECR_REPOSITORY" =~ ^[a-z0-9][a-z0-9/_-]*$ ]]
+          [[ "$EC2_INSTANCE_ID" =~ ^i-[0-9a-f]+$ ]]
+      - uses: aws-actions/configure-aws-credentials@v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: moimzip-deploy-${{ github.run_id }}
+      - name: Build or reuse ARM64 image
+        id: image
+        run: |
+          set -euo pipefail
+          account=$(aws sts get-caller-identity --query Account --output text)
+          registry="$account.dkr.ecr.$AWS_REGION.amazonaws.com"
+          tag="git-$GITHUB_SHA"
+          digest=$(aws ecr batch-get-image --repository-name "$ECR_REPOSITORY" \
+            --image-ids "imageTag=$tag" --query 'images[0].imageId.imageDigest' --output text)
+          if [[ "$digest" == None ]]; then
+            aws ecr get-login-password | docker login --username AWS --password-stdin "$registry"
+            docker buildx create --use
+            docker buildx build --platform linux/arm64 --push --provenance=false \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --tag "$registry/$ECR_REPOSITORY:$tag" --metadata-file "$RUNNER_TEMP/image-metadata.json" .
+            digest=$(jq -er '."containerimage.digest"' "$RUNNER_TEMP/image-metadata.json")
+          fi
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "uri=$registry/$ECR_REPOSITORY@$digest" >> "$GITHUB_OUTPUT"
+      - name: Check latest main revision
+        id: latest
+        run: |
+          set -euo pipefail
+          latest=$(git ls-remote origin refs/heads/main | cut -f1)
+          test -n "$latest"
+          if [[ "$latest" == "$GITHUB_SHA" ]]; then
+            echo 'deploy=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'A newer main commit exists; skipping this deployment.'
+            echo 'deploy=false' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Deploy through SSM and wait for result
+        if: steps.latest.outputs.deploy == 'true'
+        env:
+          DEPLOY_IMAGE: ${{ steps.image.outputs.uri }}
+        run: bash scripts/deploy/send-command.sh
