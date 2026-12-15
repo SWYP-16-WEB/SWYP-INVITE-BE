@@ -6,13 +6,19 @@ import com.swyp.invite.TestcontainersConfiguration;
 import com.swyp.invite.event.repository.EventRepository;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
+import java.net.HttpCookie;
 import java.net.URI;
+import java.net.URLDecoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
+import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
+import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
@@ -24,7 +30,9 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @Import({TestcontainersConfiguration.class, SecurityServerTest.ProbeController.class})
-@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+@SpringBootTest(
+        webEnvironment = WebEnvironment.RANDOM_PORT,
+        properties = "app.login.frontend-url=https://www.moimzip.kr")
 class SecurityServerTest {
 
     private static final int FOURTEEN_DAYS = 14 * 24 * 60 * 60;
@@ -36,6 +44,80 @@ class SecurityServerTest {
 
     @Autowired
     private ApplicationContext context;
+
+    @ParameterizedTest
+    @CsvSource({"www.moimzip.kr,true", "localhost:3000,false", "attacker.example,true", "localhost:3000.evil,true"})
+    void 프론트_주소에_따라_세션과_CSRF_쿠키의_Secure를_설정한다(String host, boolean secure) throws Exception {
+        HttpResponse<String> response = get("/api/v1/invitations/session", "X-Forwarded-Host", host);
+
+        for (String name : new String[] {"JSESSIONID", "XSRF-TOKEN"}) {
+            assertThat(response.headers().allValues("set-cookie"))
+                    .filteredOn(cookie -> cookie.startsWith(name + "="))
+                    .singleElement()
+                    .satisfies(cookie -> {
+                        assertThat(cookie.contains("; Secure")).isEqualTo(secure);
+                        assertThat(cookie.contains("HttpOnly")).isEqualTo(name.equals("JSESSIONID"));
+                    });
+        }
+    }
+
+    @Test
+    void 전달_호스트가_없거나_여러_개면_HTTPS_기본_주소의_쿠키를_쓴다() throws Exception {
+        for (HttpResponse<String> response : List.of(
+                get("/api/v1/invitations/session"),
+                get("/api/v1/invitations/session", "X-Forwarded-Host", "localhost:3000,www.moimzip.kr"),
+                get(
+                        "/api/v1/invitations/session",
+                        "X-Forwarded-Host",
+                        "localhost:3000",
+                        "X-Forwarded-Host",
+                        "localhost:3000"))) {
+            assertThat(response.headers().allValues("set-cookie"))
+                    .filteredOn(cookie -> cookie.startsWith("JSESSIONID=") || cookie.startsWith("XSRF-TOKEN="))
+                    .hasSize(2)
+                    .allSatisfy(cookie -> assertThat(cookie).contains("; Secure"));
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"www.moimzip.kr,true", "localhost:3000,false"})
+    void 카카오_로그인_시작도_같은_주소_기준으로_콜백과_쿠키를_만든다(String host, boolean secure) throws Exception {
+        HttpResponse<String> response = get("/api/v1/auth/login/kakao", "X-Forwarded-Host", host);
+
+        assertThat(response.statusCode()).isEqualTo(302);
+        String origin = secure ? "https://www.moimzip.kr" : "http://localhost:3000";
+        assertThat(response.headers().firstValue("location"))
+                .hasValueSatisfying(location -> assertThat(URLDecoder.decode(location, StandardCharsets.UTF_8))
+                        .contains("redirect_uri=" + origin + "/api/v1/auth/callback/kakao"));
+        assertThat(response.headers().allValues("set-cookie"))
+                .filteredOn(cookie -> cookie.startsWith("JSESSIONID=") || cookie.startsWith("XSRF-TOKEN="))
+                .hasSize(2)
+                .allSatisfy(cookie -> assertThat(cookie.contains("; Secure")).isEqualTo(secure));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"www.moimzip.kr,true", "localhost:3000,false"})
+    void 로그아웃으로_지우는_세션과_CSRF_쿠키도_같은_Secure_기준을_쓴다(String host, boolean secure) throws Exception {
+        HttpResponse<String> first = get("/api/v1/invitations/session", "X-Forwarded-Host", host);
+        String token = cookieValue(first, "XSRF-TOKEN");
+        HttpResponse<String> response = http.send(
+                request("/api/v1/auth/logout")
+                        .POST(HttpRequest.BodyPublishers.noBody())
+                        .header("X-Forwarded-Host", host)
+                        .header("Cookie", "JSESSIONID=" + cookieValue(first, "JSESSIONID") + "; XSRF-TOKEN=" + token)
+                        .header("X-XSRF-TOKEN", token)
+                        .build(),
+                BodyHandlers.ofString());
+
+        assertThat(response.statusCode()).isEqualTo(204);
+        assertThat(response.headers().allValues("set-cookie"))
+                .filteredOn(cookie -> cookie.startsWith("JSESSIONID=") || cookie.startsWith("XSRF-TOKEN="))
+                .hasSize(2)
+                .allSatisfy(cookie -> {
+                    assertThat(HttpCookie.parse(cookie).getFirst().getMaxAge()).isZero();
+                    assertThat(cookie.contains("; Secure")).isEqualTo(secure);
+                });
+    }
 
     @Test
     void 회원_API는_로그인_없이_401과_공통_에러_모양을_준다() throws Exception {

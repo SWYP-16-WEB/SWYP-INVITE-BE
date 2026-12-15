@@ -2,9 +2,6 @@ package com.swyp.invite.global.security;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.util.Collections;
-import java.util.List;
-import java.util.Map;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.web.AuthorizationRequestRepository;
 import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver;
@@ -16,9 +13,6 @@ final class KakaoAuthorizationRequests
         implements OAuth2AuthorizationRequestResolver, AuthorizationRequestRepository<OAuth2AuthorizationRequest> {
 
     private static final String FRONTEND_ORIGIN = KakaoAuthorizationRequests.class.getName() + ".frontendOrigin";
-    private static final Map<String, String> ALLOWED_ORIGINS = Map.of(
-            "localhost:3000", "http://localhost:3000",
-            "www.moimzip.kr", "https://www.moimzip.kr");
 
     private final ClientRegistrationRepository registrations;
     private final LoginProperties properties;
@@ -41,10 +35,7 @@ final class KakaoAuthorizationRequests
     }
 
     private DefaultOAuth2AuthorizationRequestResolver resolver(HttpServletRequest request) {
-        List<String> hosts = Collections.list(request.getHeaders("X-Forwarded-Host"));
-        String origin = hosts.size() == 1
-                ? ALLOWED_ORIGINS.getOrDefault(hosts.getFirst(), properties.frontendUrl())
-                : properties.frontendUrl();
+        String origin = FrontendOrigins.resolve(request, properties.frontendUrl());
         DefaultOAuth2AuthorizationRequestResolver resolver =
                 new DefaultOAuth2AuthorizationRequestResolver(registrations, "/api/v1/auth/login");
         resolver.setAuthorizationRequestCustomizer(

@@ -3,6 +3,9 @@ package com.swyp.invite.global.security;
 import com.swyp.invite.global.error.ApiException;
 import com.swyp.invite.global.error.ErrorCode;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.tomcat.servlet.TomcatServletWebServerFactory;
+import org.springframework.boot.web.server.WebServerFactoryCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -23,8 +26,21 @@ public class SecurityConfig {
     private static final String[] API_DOCS = {"/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**"};
 
     @Bean
+    FrontendCookieSecurity frontendCookieSecurity(@Value("${app.login.frontend-url:}") String frontendUrl) {
+        return new FrontendCookieSecurity(frontendUrl);
+    }
+
+    @Bean
+    WebServerFactoryCustomizer<TomcatServletWebServerFactory> cookieSecurityCustomizer(FrontendCookieSecurity cookies) {
+        return factory ->
+                factory.addContextCustomizers(context -> context.setCookieProcessor(cookies.cookieProcessor()));
+    }
+
+    @Bean
     SecurityFilterChain securityFilterChain(
-            HttpSecurity http, @Qualifier("handlerExceptionResolver") HandlerExceptionResolver errors)
+            HttpSecurity http,
+            @Qualifier("handlerExceptionResolver") HandlerExceptionResolver errors,
+            FrontendCookieSecurity cookies)
             throws Exception {
         AuthenticationEntryPoint unauthenticated = (request, response, e) ->
                 errors.resolveException(request, response, null, new ApiException(ErrorCode.UNAUTHENTICATED));
@@ -40,7 +56,7 @@ public class SecurityConfig {
             auth.requestMatchers("/error").permitAll();
             auth.anyRequest().authenticated();
         });
-        http.csrf(csrf -> csrf.spa().ignoringRequestMatchers(NO_COOKIE_APIS));
+        http.csrf(csrf -> csrf.spa().csrfTokenRepository(cookies).ignoringRequestMatchers(NO_COOKIE_APIS));
         http.requestCache(cache -> cache.disable());
         http.logout(logout -> {
             logout.logoutUrl("/api/v1/auth/logout");
