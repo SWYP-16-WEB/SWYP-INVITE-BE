@@ -114,6 +114,24 @@ class ChecklistGeneratorTest {
                 - 행사 장소: 우리 집""");
     }
 
+    @ParameterizedTest
+    @MethodSource("recitalContexts")
+    void 발표회는_설명형_유형명과_사용자_맥락을_함께_보낸다(String title, String place) {
+        returns(items(8));
+
+        generator.generate(EventType.RECITAL, null, title, EVENT_AT, place);
+
+        assertThat(input())
+                .contains("- 모임 유형: 발표회(프레젠테이션·프로젝트 발표·세미나)")
+                .contains("- 모임 제목: " + title)
+                .contains("- 행사 장소: " + place);
+    }
+
+    static Stream<Arguments> recitalContexts() {
+        return Stream.of(
+                Arguments.of("발표회", "미정"), Arguments.of("피아노 정기연주회", "공연장"), Arguments.of("프로젝트 발표", "Zoom 온라인"));
+    }
+
     @Test
     void 직접_입력한_유형은_사용자가_쓴_글로_넣는다() {
         returns(items(8));
