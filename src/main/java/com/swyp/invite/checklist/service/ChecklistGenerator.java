@@ -25,7 +25,11 @@ public class ChecklistGenerator {
     public List<String> generate(
             EventType eventType, String customEventType, String title, LocalDateTime eventAt, String place) {
         String input = ChecklistPrompt.user(
-                eventType == EventType.CUSTOM ? customEventType : eventType.name(),
+                switch (eventType) {
+                    case CUSTOM -> customEventType;
+                    case RECITAL -> "발표회(프레젠테이션·프로젝트 발표·세미나)";
+                    default -> eventType.name();
+                },
                 title,
                 eventAt == null ? null : eventAt.format(EVENT_AT),
                 place);
