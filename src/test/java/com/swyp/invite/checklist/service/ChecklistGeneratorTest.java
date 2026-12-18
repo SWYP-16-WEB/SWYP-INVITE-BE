@@ -163,6 +163,16 @@ class ChecklistGeneratorTest {
         verify(client).complete(eq(ChecklistPrompt.SYSTEM), anyString());
     }
 
+    @Test
+    void 발표회_RECITAL은_연주회가_아닌_발표_맥락으로_지시한다() {
+        returns(items(8));
+
+        generator.generate(EventType.RECITAL, null, "발표회", EVENT_AT, "강남");
+
+        assertThat(input()).contains("- 모임 유형: 발표회(프레젠테이션·프로젝트 발표·세미나)");
+        assertThat(ChecklistPrompt.SYSTEM).contains("RECITAL은 '발표회'", "프레젠테이션·강연·세미나", "음악·공연·연주·피아노가 명시된 경우에만");
+    }
+
     private List<String> generate() {
         return generator.generate(EventType.BIRTHDAY, null, "생일 파티", EVENT_AT, "우리 집");
     }
