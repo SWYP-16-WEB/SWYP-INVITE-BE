@@ -2,29 +2,40 @@ package com.swyp.invite.user.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.swyp.invite.checklist.entity.ChecklistItem;
 import com.swyp.invite.event.entity.Event;
+import com.swyp.invite.event.repository.EventRepository;
 import com.swyp.invite.global.EntityTestSupport;
 import com.swyp.invite.global.error.ApiException;
 import com.swyp.invite.global.error.ErrorCode;
 import com.swyp.invite.image.service.PhotoRemover;
+import com.swyp.invite.image.service.S3PhotoDeletionService;
 import com.swyp.invite.reminder.entity.Reminder;
 import com.swyp.invite.rsvp.entity.Attendance;
 import com.swyp.invite.rsvp.entity.Rsvp;
 import com.swyp.invite.user.entity.User;
+import com.swyp.invite.user.repository.UserRepository;
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
+import software.amazon.awssdk.services.s3.model.DeleteObjectResponse;
+import software.amazon.awssdk.services.s3.model.GetBucketVersioningRequest;
+import software.amazon.awssdk.services.s3.model.GetBucketVersioningResponse;
 
 class UserWithdrawalServiceTest extends EntityTestSupport {
 
@@ -34,6 +45,12 @@ class UserWithdrawalServiceTest extends EntityTestSupport {
 
     @Autowired
     private UserWithdrawalService service;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private EventRepository eventRepository;
 
     @MockitoBean
     private PhotoRemover photoRemover;
@@ -69,6 +86,41 @@ class UserWithdrawalServiceTest extends EntityTestSupport {
         assertThat(count("checklist_items")).isZero();
         assertThat(count("rsvps")).isZero();
         assertThat(count("reminders")).isZero();
+    }
+
+    @Test
+    void 외부_주소와_다른_버킷_사진이_섞여도_설정한_버킷_사진만_지우고_탈퇴를_끝낸다() {
+        String key = "invitations/01234567-89ab-cdef-0123-456789abcdef.jpg";
+        persist(memberEvent(user, "event-d")
+                .photoUrl("https://picsum.photos/seed/d/600/400")
+                .build());
+        persist(memberEvent(user, "event-e")
+                .photoUrl("https://invite-images.s3.ap-northeast-2.amazonaws.com/" + key)
+                .build());
+        em.flush();
+        S3Client s3 = mock(S3Client.class);
+        given(s3.getBucketVersioning(any(GetBucketVersioningRequest.class)))
+                .willReturn(GetBucketVersioningResponse.builder().build());
+        given(s3.deleteObject(any(DeleteObjectRequest.class)))
+                .willReturn(DeleteObjectResponse.builder().build());
+        UserWithdrawalService realPhotos = new UserWithdrawalService(
+                userRepository,
+                eventRepository,
+                new PhotoRemover(new S3PhotoDeletionService(s3, "invite-images", "ap-northeast-2")),
+                kakaoUnlinkClient);
+
+        realPhotos.withdraw(user.getId());
+        em.flush();
+
+        verify(s3, org.mockito.Mockito.times(1)).deleteObject(any(DeleteObjectRequest.class));
+        verify(s3)
+                .deleteObject(DeleteObjectRequest.builder()
+                        .bucket("invite-images")
+                        .key(key)
+                        .build());
+        verify(kakaoUnlinkClient).unlink("1001");
+        assertThat(count("users")).isZero();
+        assertThat(count("events")).isZero();
     }
 
     @Test

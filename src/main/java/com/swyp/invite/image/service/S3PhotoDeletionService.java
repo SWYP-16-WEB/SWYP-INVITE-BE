@@ -3,13 +3,16 @@ package com.swyp.invite.image.service;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.regex.Pattern;
+import lombok.extern.slf4j.Slf4j;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetBucketVersioningRequest;
 import software.amazon.awssdk.services.s3.model.ListObjectVersionsRequest;
 
+@Slf4j
 public class S3PhotoDeletionService {
     private static final Pattern KEY = Pattern.compile(
             "invitations/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(jpg|png|webp)");
@@ -25,6 +28,9 @@ public class S3PhotoDeletionService {
 
     public void delete(String photoUrl) {
         String key = keyOf(photoUrl);
+        if (key == null) {
+            return;
+        }
         String status = s3.getBucketVersioning(
                         GetBucketVersioningRequest.builder().bucket(bucket).build())
                 .statusAsString();
@@ -53,30 +59,34 @@ public class S3PhotoDeletionService {
 
     private String keyOf(String url) {
         if (url == null) {
-            throw new IllegalArgumentException("Invalid photo URL");
+            return null;
         }
         URI uri = URI.create(url);
+        String host = uri.getHost() == null ? null : uri.getHost().toLowerCase(Locale.ROOT);
+        if (host == null || !(host.equals("amazonaws.com") || host.endsWith(".amazonaws.com"))) {
+            log.info("Photo deletion skipped: not an S3 URL, host={}", host);
+            return null;
+        }
+        if (bucket == null || bucket.isBlank()) {
+            throw new IllegalStateException("Photo bucket is not set");
+        }
+        String path = uri.getRawPath();
+        String key;
+        if (host.startsWith(bucket + ".s3.") || host.startsWith(bucket + ".s3-")) {
+            key = path.startsWith("/") ? path.substring(1) : path;
+        } else if ((host.startsWith("s3.") || host.startsWith("s3-")) && path.startsWith("/" + bucket + "/")) {
+            key = path.substring(bucket.length() + 2);
+        } else {
+            log.warn("Photo deletion skipped: not the configured bucket, host={}, path={}", host, path);
+            return null;
+        }
         if (!"https".equals(uri.getScheme())
-                || uri.getHost() == null
                 || uri.getRawUserInfo() != null
                 || uri.getPort() != -1
                 || uri.getRawQuery() != null
-                || uri.getRawFragment() != null) {
+                || uri.getRawFragment() != null
+                || !KEY.matcher(key).matches()) {
             throw new IllegalArgumentException("Invalid photo URL");
-        }
-        String host = uri.getHost();
-        String path = uri.getRawPath();
-        String key;
-        if (host.equals(bucket + ".s3." + region + ".amazonaws.com") || host.equals(bucket + ".s3.amazonaws.com")) {
-            key = path.startsWith("/") ? path.substring(1) : path;
-        } else if ((host.equals("s3." + region + ".amazonaws.com") || host.equals("s3.amazonaws.com"))
-                && path.startsWith("/" + bucket + "/")) {
-            key = path.substring(bucket.length() + 2);
-        } else {
-            throw new IllegalArgumentException("Photo URL does not belong to configured bucket");
-        }
-        if (!KEY.matcher(key).matches()) {
-            throw new IllegalArgumentException("Invalid photo key");
         }
         return key;
     }
